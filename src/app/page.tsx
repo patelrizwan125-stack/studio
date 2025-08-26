@@ -1,93 +1,123 @@
+
 "use client";
 
-import { useState } from "react";
-import { useLocalStorage } from "@/hooks/use-local-storage";
+import { useState, useEffect } from "react";
+import { doc, getDoc, setDoc, onSnapshot } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Minus, Plus, Sparkles } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Minus, Plus, Settings } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { checkEpochEndAction } from "./actions";
 
 const translations = {
   en: {
     title: "Mission 51 Lakhs Durud Sharif",
-    description: "Click the buttons to change the count.",
+    description: "Count is updated in real-time for all users.",
     increment: "Increment",
     decrement: "Decrement",
-    aiCheck: "Is this an Epoch End?",
-    thinking: "Thinking...",
-    epochEnd: "Epoch End Reached! 🎉",
-    keepGoing: "Keep Going!",
-    error: "Error",
-    footer: "Count is saved in your browser's local storage.",
+    setManualValue: "Set Manual Value",
+    updateCount: "Update Count",
+    updateSuccess: "Success",
+    updateSuccessDesc: "The count has been updated successfully.",
+    updateError: "Error",
+    updateErrorDesc: "Could not update the count.",
+    enterNumber: "Enter a number",
+    settings: "Settings",
   },
   gu: {
     title: "મિશન ૫૧ લાખ દુરૂદ શરીફ",
-    description: "ગણતરી બદલવા માટે બટનો પર ક્લિક કરો.",
+    description: "ગણતરી બધા વપરાશકર્તાઓ માટે વાસ્તવિક સમયમાં અપડેટ થાય છે.",
     increment: "વધારો",
     decrement: "ઘટાડો",
-    aiCheck: "શું આ એક યુગનો અંત છે?",
-    thinking: "વિચાર...",
-    epochEnd: "યુગનો અંત પહોંચી ગયો! 🎉",
-    keepGoing: "ચાલુ રાખો!",
-    error: "ભૂલ",
-    footer: "ગણતરી તમારા બ્રાઉઝરના સ્થાનિક સ્ટોરેજમાં સાચવવામાં આવી છે.",
+    setManualValue: "મેન્યુઅલ મૂલ્ય સેટ કરો",
+    updateCount: "ગણતરી અપડેટ કરો",
+    updateSuccess: "સફળતા",
+    updateSuccessDesc: "ગણતરી સફળતાપૂર્વક અપડેટ કરવામાં આવી છે.",
+    updateError: "ભૂલ",
+    updateErrorDesc: "ગણતરી અપડેટ કરી શકાઈ નથી.",
+    enterNumber: "એક નંબર દાખલ કરો",
+    settings: "સેટિંગ્સ",
   },
 };
 
+const COUNTER_ID = "global_counter";
 
 export default function Home() {
-  const [count, setCount] = useLocalStorage<number>("tally-count", 0);
-  const [history, setHistory] = useLocalStorage<number[]>("tally-history", []);
-  const [isThinking, setIsThinking] = useState(false);
+  const [count, setCount] = useState<number>(0);
+  const [manualCount, setManualCount] = useState<string>("");
   const [key, setKey] = useState(0); // For re-triggering animation
   const [language, setLanguage] = useState<'en' | 'gu'>('en');
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const { toast } = useToast();
 
   const t = translations[language];
 
-  const updateHistory = (newCount: number) => {
-    setHistory(prevHistory => [...prevHistory, newCount].slice(-20)); // Keep last 20 counts
-  };
-
-  const handleIncrement = () => {
-    setCount(prevCount => {
-      const newCount = prevCount + 1;
-      updateHistory(newCount);
-      return newCount;
+  // Subscribe to real-time updates from Firestore
+  useEffect(() => {
+    const docRef = doc(db, "counters", COUNTER_ID);
+    const unsubscribe = onSnapshot(docRef, (docSnap) => {
+      if (docSnap.exists()) {
+        setCount(docSnap.data().value);
+      } else {
+        // If the document doesn't exist, create it.
+        setDoc(docRef, { value: 0 });
+      }
     });
-    setKey(prev => prev + 1);
-  };
 
-  const handleDecrement = () => {
-    setCount(prevCount => {
-      const newCount = prevCount - 1;
-      updateHistory(newCount);
-      return newCount;
-    });
-    setKey(prev => prev + 1);
-  };
+    // Cleanup subscription on unmount
+    return () => unsubscribe();
+  }, []);
 
-  const handleAiCheck = async () => {
-    setIsThinking(true);
-    const result = await checkEpochEndAction(history, count);
-    setIsThinking(false);
-
-    if (result.success && result.data) {
-      toast({
-        title: result.data.isEpochEnd ? t.epochEnd : t.keepGoing,
-        description: result.data.reason,
-        duration: 5000,
-      });
-    } else {
-      toast({
-        title: t.error,
-        description: result.error,
-        variant: "destructive",
-      });
+  const updateCountInDb = async (newCount: number) => {
+    try {
+      const docRef = doc(db, "counters", COUNTER_ID);
+      await setDoc(docRef, { value: newCount });
+      return { success: true };
+    } catch (error) {
+      console.error("Error updating document: ", error);
+      return { success: false, error: "Failed to update count." };
     }
   };
-  
+
+
+  const handleIncrement = async () => {
+    const newCount = count + 1;
+    await updateCountInDb(newCount);
+    setKey(prev => prev + 1);
+  };
+
+  const handleDecrement = async () => {
+    const newCount = count - 1;
+    await updateCountInDb(newCount);
+    setKey(prev => prev + 1);
+  };
+
+  const handleManualUpdate = async () => {
+    const newCount = parseInt(manualCount, 10);
+    if (!isNaN(newCount)) {
+      setIsUpdating(true);
+      const result = await updateCountInDb(newCount);
+      setIsUpdating(false);
+      if (result.success) {
+        toast({
+            title: t.updateSuccess,
+            description: t.updateSuccessDesc,
+        });
+        setManualCount("");
+        setIsSettingsOpen(false);
+      } else {
+          toast({
+              title: t.updateError,
+              description: t.updateErrorDesc,
+              variant: "destructive",
+          });
+      }
+    }
+  };
+
   const fontClass = language === 'gu' ? 'font-noto-gujarati' : '';
 
   return (
@@ -111,30 +141,45 @@ export default function Home() {
               </span>
           </div>
           <div className="grid grid-cols-2 gap-4 w-full">
-            <Button variant="outline" size="lg" className="py-8 text-3xl rounded-full h-24 w-24 mx-auto" onClick={handleDecrement}>
+            <Button variant="outline" size="lg" className="py-8 text-3xl rounded-full h-24 w-24 mx-auto" onClick={handleDecrement} disabled={isUpdating}>
               <span className="sr-only">{t.decrement}</span>
               <Minus className="h-10 w-10" />
             </Button>
-            <Button size="lg" className="py-8 text-3xl rounded-full h-24 w-24 mx-auto" onClick={handleIncrement}>
+            <Button size="lg" className="py-8 text-3xl rounded-full h-24 w-24 mx-auto" onClick={handleIncrement} disabled={isUpdating}>
               <span className="sr-only">{t.increment}</span>
               <Plus className="h-10 w-10" />
             </Button>
           </div>
         </CardContent>
-        <CardFooter className="flex flex-col gap-4">
-          <Button variant="secondary" className="w-full" onClick={handleAiCheck} disabled={isThinking}>
-            {isThinking ? (
-              <Sparkles className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="mr-2 h-4 w-4" />
-            )}
-            {isThinking ? t.thinking : t.aiCheck}
-          </Button>
+        <CardFooter>
+          <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+            <DialogTrigger asChild>
+              <Button variant="ghost" className="w-full">
+                <Settings className="mr-2 h-4 w-4" />
+                {t.settings}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle>{t.setManualValue}</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <Input
+                  id="manual-count"
+                  type="number"
+                  placeholder={t.enterNumber}
+                  value={manualCount}
+                  onChange={(e) => setManualCount(e.target.value)}
+                  disabled={isUpdating}
+                />
+              </div>
+              <Button onClick={handleManualUpdate} disabled={isUpdating || !manualCount}>
+                {isUpdating ? "..." : t.updateCount}
+              </Button>
+            </DialogContent>
+          </Dialog>
         </CardFooter>
       </Card>
-      <footer className="mt-8 text-center text-sm text-muted-foreground">
-        <p>{t.footer}</p>
-      </footer>
     </main>
   );
 }
