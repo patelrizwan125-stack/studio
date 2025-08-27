@@ -77,7 +77,7 @@ const translations = {
     manualEntry: "Manual Entry",
     manualEntryDescription: "Add a new value to the current count.",
     setCountTitle: "Set Total Count",
-    setCountDescription: "'Last Updates' में लॉग किए बिना काउंटर को एक विशिष्ट मान पर सेट करें।",
+    setCountDescription: "Set the counter to a specific value without logging in 'Last Updates'.",
     valueLabel: "Value",
     nameLabel: "Name",
     dateLabel: "Date",
@@ -259,7 +259,7 @@ export default function Home() {
       });
 
       if (entry) {
-        const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
+        const entriesRef = collection(db, "counters", COUNter_ID, "manual_entries");
         const { date, ...restOfEntry } = entry;
         const timestamp = date ? Timestamp.fromDate(date) : serverTimestamp();
         await addDoc(entriesRef, { ...restOfEntry, timestamp });
@@ -614,14 +614,14 @@ export default function Home() {
                                         <ChevronDown className={cn("h-4 w-4 transition-transform", openCollapsibles[date] && "rotate-180")} />
                                         <span>{date}</span>
                                       </div>
-                                      <span className="font-bold">{t.total}: {numberFormatter.format(dailyTotal)}</span>
+                                      <span className={cn("font-bold", language === 'gu' && 'font-noto-gujarati')}>{t.total}: {numberFormatter.format(dailyTotal)}</span>
                                     </div>
                                 </CollapsibleTrigger>
                                 <CollapsibleContent>
                                     <div className="space-y-1 pl-6">
                                         {entries.map((entry) => (
                                             <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md">
-                                                <div className="flex items-center gap-2">
+                                                <div className={cn("flex items-center gap-2", language === 'gu' && 'font-noto-gujarati')}>
                                                     <span className="font-semibold w-24 text-right">{numberFormatter.format(entry.value)}</span>
                                                     <span className="text-muted-foreground">{entry.name}</span>
                                                 </div>
