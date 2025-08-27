@@ -162,6 +162,7 @@ export default function Home() {
   const { toast } = useToast();
   
   const t = translations[language];
+  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US');
 
   const handleLogin = () => {
     if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
@@ -262,12 +263,12 @@ export default function Home() {
   }, [isUpdating, isPending, isLoggedIn, t.authRequired, t.errorDescription, toast]);
 
   const handleIncrement = () => {
-    updateCountInDb(prev => prev + 1, { name: 'Increment', value: 1, date: new Date() });
+    updateCountInDb(prev => prev + 1);
   };
 
   const handleDecrement = () => {
     if ((count ?? 0) <= 0) return;
-    updateCountInDb(prev => prev - 1, { name: 'Decrement', value: -1, date: new Date() });
+    updateCountInDb(prev => prev - 1);
   };
 
   const handleManualAdd = () => {
@@ -354,7 +355,6 @@ export default function Home() {
   
   const isMutating = isUpdating || isPending;
   const remainingCount = count !== null ? Math.max(0, TARGET_COUNT - count) : null;
-  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US');
   const groupedEntries = groupEntriesByDate(recentEntries);
 
   return (
@@ -578,9 +578,9 @@ export default function Home() {
                                 <div className="space-y-1">
                                     {entries.map((entry) => (
                                         <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md hover:bg-gray-100">
-                                            <div>
-                                                <span className="font-semibold">{entry.name}</span>
-                                                <span className="text-muted-foreground"> {language === 'gu' ? '' : t.added} {numberFormatter.format(entry.value)}{language === 'gu' ? ' ' + t.added : ''}</span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-semibold w-20 text-right">{numberFormatter.format(entry.value)}</span>
+                                                <span className="text-muted-foreground">{entry.name}</span>
                                             </div>
                                             <div className="flex items-center gap-2">
                                             <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
@@ -621,3 +621,5 @@ export default function Home() {
     </>
   );
 }
+
+    
