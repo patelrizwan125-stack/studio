@@ -148,8 +148,8 @@ export default function Home() {
           src="https://picsum.photos/1920/1080"
           alt="Madina Sharif"
           fill
-          className="object-cover -z-10 brightness-75"
-          data-ai-hint="mosque sunset"
+          className="object-cover -z-10 brightness-50"
+          data-ai-hint="green dome"
         />
       <Card className="w-full max-w-sm shadow-lg bg-card/80 backdrop-blur-sm">
         <CardHeader className="flex flex-col gap-4">
@@ -201,8 +201,8 @@ export default function Home() {
             </Dialog>
           </div>
           <div className="flex gap-2">
-            <Button variant={language === 'en' ? 'solid' : 'outline'} onClick={() => setLanguage('en')}>English</Button>
-            <Button variant={language === 'gu' ? 'solid' : 'outline'} onClick={() => setLanguage('gu')} className="font-noto-gujarati">ગુજરાતી</Button>
+            <Button variant={language === 'en' ? 'default' : 'outline'} onClick={() => setLanguage('en')}>English</Button>
+            <Button variant={language === 'gu' ? 'default' : 'outline'} onClick={() => setLanguage('gu')} className="font-noto-gujarati">ગુજરાતી</Button>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-8">
