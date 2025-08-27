@@ -85,7 +85,6 @@ export default function Home() {
         });
       }
       setManualCount("");
-      return { success: true };
     } catch (error) {
       console.error("Error updating document: ", error);
       if (showToast) {
@@ -95,7 +94,6 @@ export default function Home() {
             variant: "destructive",
         });
       }
-      return { success: false, error: "Failed to update count." };
     } finally {
       setIsUpdating(false);
     }
