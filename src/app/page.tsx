@@ -100,7 +100,7 @@ export default function Home() {
     setIsUpdating(true);
     const docRef = doc(db, "counters", COUNTER_ID);
     try {
-      await runTransaction(db, async (transaction) => {
+       await runTransaction(db, async (transaction) => {
         const docSnap = await transaction.get(docRef);
         let prevCount = 0;
         if (docSnap.exists()) {
@@ -255,4 +255,5 @@ export default function Home() {
       </Card>
     </main>
   );
-}
+
+    
