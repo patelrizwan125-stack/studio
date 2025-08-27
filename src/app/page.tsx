@@ -34,7 +34,7 @@ import {
   } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut } from "lucide-react";
+import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut, Edit } from "lucide-react";
 import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
@@ -63,10 +63,13 @@ interface ManualEntry {
 const translations = {
   en: {
     title: "Mission 51 lakhs Durud Sharif",
+    salawat: "اللَّهُمَّ صَلِّ عَلَىٰ سَیِّدِنَا مُحَمَّدٍ النَّبِيِّ الْأُمِّيِّ وَعَلَىٰ آلِهِ وَصَحْبِهِ وَسَلِّمْ",
     description: "",
-    settings: "Settings",
+    settings: "Admin Actions",
     manualEntry: "Manual Entry",
-    manualEntryDescription: "Add a value to the current count or set it to a new value.",
+    manualEntryDescription: "Add a new value to the current count.",
+    setCountTitle: "Set Total Count",
+    setCountDescription: "Set the counter to a specific value. This will not be logged in 'Last Updates'.",
     valueLabel: "Value",
     nameLabel: "Name",
     addToCount: "Add to Count",
@@ -76,7 +79,7 @@ const translations = {
     loading: "Loading...",
     targetValue: "Target Value",
     remaining: "Remaining",
-    recentEntries: "Recent Manual Entries",
+    recentEntries: "Last Updates",
     added: "added",
     revert: "Revert",
     revertConfirmTitle: "Are you sure?",
@@ -97,10 +100,13 @@ const translations = {
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
+    salawat: "اللَّهُمَّ صَلِّ عَلَىٰ سَیِّدِنَا مُحَمَّدٍ النَّبِيِّ الْأُمِّيِّ وَعَلَىٰ آلِهِ وَصَحْبِهِ وَسَلِّمْ",
     description: "",
-    settings: "સેટિંગ્સ",
+    settings: "એડમિન ક્રિયાઓ",
     manualEntry: "મેન્યુઅલ એન્ટ્રી",
-    manualEntryDescription: "વર્તમાન ગણતરીમાં મૂલ્ય ઉમેરો અથવા તેને નવા મૂલ્ય પર સેટ કરો.",
+    manualEntryDescription: "વર્તમાન ગણતરીમાં નવું મૂલ્ય ઉમેરો.",
+    setCountTitle: "કુલ ગણતરી સેટ કરો",
+    setCountDescription: "'છેલ્લા અપડેટ્સ'માં લૉગ કર્યા વિના કાઉન્ટરને ચોક્કસ મૂલ્ય પર સેટ કરો.",
     valueLabel: "મૂલ્ય",
     nameLabel: "નામ",
     addToCount: "ગણતરીમાં ઉમેરો",
@@ -110,7 +116,7 @@ const translations = {
     loading: "લોડ કરી રહ્યું છે...",
     targetValue: "લક્ષ્ય મૂલ્ય",
     remaining: "બાકી",
-    recentEntries: "તાજેતરની મેન્યુઅલ એન્ટ્રીઓ",
+    recentEntries: "છેલ્લા અપડેટ્સ",
     added: "ઉમેર્યું",
     revert: "પૂર્વવત્ કરો",
     revertConfirmTitle: "તમે ખાતરી કરો છો?",
@@ -137,7 +143,8 @@ export default function Home() {
   const [key, setKey] = useState(0);
   const [inputValue, setInputValue] = useState("");
   const [nameValue, setNameValue] = useState("Admin");
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAddEntryOpen, setIsAddEntryOpen] = useState(false);
+  const [isSetCountOpen, setIsSetCountOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [language, setLanguage] = useState<"en" | "gu">("en");
@@ -242,7 +249,8 @@ export default function Home() {
     } finally {
       setIsUpdating(false);
       setInputValue("");
-      setIsSettingsOpen(false);
+      setIsAddEntryOpen(false);
+      setIsSetCountOpen(false);
     }
   }, [isUpdating, isPending, isLoggedIn, t.authRequired, t.errorDescription, toast]);
 
@@ -265,9 +273,8 @@ export default function Home() {
 
   const handleManualSet = () => {
     const valueToSet = parseInt(inputValue, 10);
-    const name = nameValue.trim() || "Admin";
     if (!isNaN(valueToSet)) {
-      updateCountInDb(valueToSet, { name, value: valueToSet });
+      updateCountInDb(valueToSet);
     }
   };
 
@@ -320,89 +327,109 @@ export default function Home() {
     if (interval > 1) return `${Math.floor(interval)}m ago`;
     return `${Math.floor(seconds)}s ago`;
   };
+
+  const groupEntriesByDate = (entries: ManualEntry[]) => {
+    return entries.reduce((acc, entry) => {
+      if (!entry.timestamp) return acc;
+      const date = new Date(entry.timestamp.seconds * 1000).toLocaleDateString(language === 'gu' ? 'gu-IN' : 'en-CA', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+      if (!acc[date]) {
+        acc[date] = [];
+      }
+      acc[date].push(entry);
+      return acc;
+    }, {} as Record<string, ManualEntry[]>);
+  };
   
   const isMutating = isUpdating || isPending;
   const remainingCount = count !== null ? Math.max(0, TARGET_COUNT - count) : null;
   const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US');
+  const groupedEntries = groupEntriesByDate(recentEntries);
 
   return (
     <>
     <Toaster />
     <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4 bg-gray-50">
       <Card className="w-full max-w-md shadow-lg">
-        <CardHeader className="flex flex-col gap-4">
+        <CardHeader className="flex flex-col gap-2">
           <div className="flex flex-row items-start justify-between">
-            <div className={cn(language === 'gu' && 'font-noto-gujarati')}>
+            <div className={cn("text-center w-full", language === 'gu' && 'font-noto-gujarati')}>
               <CardTitle className="text-3xl font-bold tracking-tight">{t.title}</CardTitle>
-              <CardDescription>{t.description}</CardDescription>
+              <CardDescription className="text-lg mt-1">{t.salawat}</CardDescription>
             </div>
-            {isLoggedIn && (
-            <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-              <DialogTrigger asChild>
-                <Button variant="ghost" size="icon">
-                  <Settings className="h-6 w-6" />
-                  <span className="sr-only">{t.settings}</span>
-                </Button>
-              </DialogTrigger>
-              <DialogContent className={cn("sm:max-w-[425px]", language === 'gu' && 'font-noto-gujarati')}>
-                <DialogHeader>
-                  <DialogTitle>{t.manualEntry}</DialogTitle>
-                  <DialogDescription>
-                    {t.manualEntryDescription}
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="manual-name" className="text-right">
-                      {t.nameLabel}
-                    </Label>
-                    <Input
-                      id="manual-name"
-                      value={nameValue}
-                      onChange={(e) => setNameValue(e.target.value)}
-                      className="col-span-3"
-                      placeholder="e.g. Admin"
-                      disabled={isMutating}
-                    />
-                  </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="manual-value" className="text-right">
-                      {t.valueLabel}
-                    </Label>
-                    <Input
-                      id="manual-value"
-                      type="number"
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
-                      className="col-span-3"
-                      placeholder="e.g. 1000"
-                      disabled={isMutating}
-                    />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={handleManualAdd} disabled={isMutating || !inputValue}>
-                    {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    {t.addToCount}
-                  </Button>
-                  <Button onClick={handleManualSet} disabled={isMutating || !inputValue}>
-                    {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    {t.setCount}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-            )}
           </div>
-          <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center pt-4">
             <Button variant={language === 'en' ? 'default' : 'outline'} onClick={() => setLanguage('en')}>English</Button>
             <Button variant={language === 'gu' ? 'default' : 'outline'} onClick={() => setLanguage('gu')} className="font-noto-gujarati">ગુજરાતી</Button>
              <div className="flex-grow" />
              {isLoggedIn ? (
+                <>
+                <Dialog open={isAddEntryOpen} onOpenChange={setIsAddEntryOpen}>
+                  <DialogTrigger asChild>
+                      <Button variant="outline" size="sm">
+                          <Plus className="h-4 w-4" />
+                          <span className="ml-2 hidden sm:inline">{t.manualEntry}</span>
+                      </Button>
+                  </DialogTrigger>
+                  <DialogContent className={cn("sm:max-w-[425px]", language === 'gu' && 'font-noto-gujarati')}>
+                      <DialogHeader>
+                      <DialogTitle>{t.manualEntry}</DialogTitle>
+                      <DialogDescription>{t.manualEntryDescription}</DialogDescription>
+                      </DialogHeader>
+                      <div className="grid gap-4 py-4">
+                      <div className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor="manual-name" className="text-right">{t.nameLabel}</Label>
+                          <Input id="manual-name" value={nameValue} onChange={(e) => setNameValue(e.target.value)} className="col-span-3" placeholder="e.g. Admin" disabled={isMutating} />
+                      </div>
+                      <div className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor="manual-value" className="text-right">{t.valueLabel}</Label>
+                          <Input id="manual-value" type="number" value={inputValue} onChange={(e) => setInputValue(e.target.value)} className="col-span-3" placeholder="e.g. 1000" disabled={isMutating} />
+                      </div>
+                      </div>
+                      <DialogFooter>
+                      <Button onClick={handleManualAdd} disabled={isMutating || !inputValue}>
+                          {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
+                          {t.addToCount}
+                      </Button>
+                      </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+
+                <Dialog open={isSetCountOpen} onOpenChange={setIsSetCountOpen}>
+                    <DialogTrigger asChild>
+                        <Button variant="outline" size="sm">
+                            <Edit className="h-4 w-4" />
+                            <span className="ml-2 hidden sm:inline">{t.setCount}</span>
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent className={cn("sm:max-w-[425px]", language === 'gu' && 'font-noto-gujarati')}>
+                        <DialogHeader>
+                        <DialogTitle>{t.setCountTitle}</DialogTitle>
+                        <DialogDescription>{t.setCountDescription}</DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="set-value" className="text-right">{t.valueLabel}</Label>
+                            <Input id="set-value" type="number" value={inputValue} onChange={(e) => setInputValue(e.target.value)} className="col-span-3" placeholder="e.g. 50000" disabled={isMutating} />
+                        </div>
+                        </div>
+                        <DialogFooter>
+                        <Button onClick={handleManualSet} disabled={isMutating || !inputValue}>
+                            {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            {t.setCount}
+                        </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
                 <Button variant="outline" size="sm" onClick={handleLogout}>
                     <LogOut className="h-4 w-4" />
-                    <span className="ml-2">{t.logout}</span>
+                    <span className="ml-2 hidden sm:inline">{t.logout}</span>
                 </Button>
+                </>
                 ) : (
                 <Dialog open={isLoginOpen} onOpenChange={setIsLoginOpen}>
                     <DialogTrigger asChild>
@@ -468,7 +495,10 @@ export default function Home() {
             ) : (
               <span
                 key={key}
-                className="text-6xl md:text-7xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
+                className={cn(
+                    "text-6xl md:text-7xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300",
+                    language === 'gu' && 'font-noto-gujarati'
+                )}
               >
                 {numberFormatter.format(count ?? 0)}
               </span>
@@ -507,37 +537,44 @@ export default function Home() {
                     <Users className="h-4 w-4 text-muted-foreground"/>
                     {t.recentEntries}
                 </h3>
-                <ScrollArea className="h-40 w-full rounded-md border p-2">
-                    <div className="space-y-1">
-                        {recentEntries.map((entry) => (
-                            <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md hover:bg-gray-100">
-                                <div>
-                                    <span className="font-semibold">{entry.name}</span>
-                                    <span className="text-muted-foreground"> {language === 'gu' ? '' : t.added} {numberFormatter.format(entry.value)}{language === 'gu' ? ' ' + t.added : ''}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
-                                {isLoggedIn && (
-                                <AlertDialog>
-                                    <AlertDialogTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isMutating}>
-                                            <Undo2 className="h-4 w-4 text-destructive" />
-                                        </Button>
-                                    </AlertDialogTrigger>
-                                    <AlertDialogContent className={cn(language === 'gu' && 'font-noto-gujarati')}>
-                                        <AlertDialogHeader>
-                                        <AlertDialogTitle>{t.revertConfirmTitle}</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                            {t.revertConfirmDescription.replace('{value}', numberFormatter.format(entry.value))}
-                                        </AlertDialogDescription>
-                                        </AlertDialogHeader>
-                                        <AlertDialogFooter>
-                                        <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-                                        <AlertDialogAction onClick={() => handleRevertEntry(entry)} className="bg-destructive hover:bg-destructive/90">{t.continue}</AlertDialogAction>
-                                        </AlertDialogFooter>
-                                    </AlertDialogContent>
-                                </AlertDialog>
-                                )}
+                <ScrollArea className="h-64 w-full rounded-md border p-2">
+                    <div className="space-y-4">
+                        {Object.entries(groupedEntries).map(([date, entries]) => (
+                            <div key={date}>
+                                <div className="text-sm font-semibold text-muted-foreground pb-2 px-1">{date}</div>
+                                <div className="space-y-1">
+                                    {entries.map((entry) => (
+                                        <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md hover:bg-gray-100">
+                                            <div>
+                                                <span className="font-semibold">{entry.name}</span>
+                                                <span className="text-muted-foreground"> {language === 'gu' ? '' : t.added} {numberFormatter.format(entry.value)}{language === 'gu' ? ' ' + t.added : ''}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                            <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
+                                            {isLoggedIn && (
+                                            <AlertDialog>
+                                                <AlertDialogTrigger asChild>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isMutating}>
+                                                        <Undo2 className="h-4 w-4 text-destructive" />
+                                                    </Button>
+                                                </AlertDialogTrigger>
+                                                <AlertDialogContent className={cn(language === 'gu' && 'font-noto-gujarati')}>
+                                                    <AlertDialogHeader>
+                                                    <AlertDialogTitle>{t.revertConfirmTitle}</AlertDialogTitle>
+                                                    <AlertDialogDescription>
+                                                        {t.revertConfirmDescription.replace('{value}', numberFormatter.format(entry.value))}
+                                                    </AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                    <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+                                                    <AlertDialogAction onClick={() => handleRevertEntry(entry)} className="bg-destructive hover:bg-destructive/90">{t.continue}</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
+                                            </AlertDialog>
+                                            )}
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
                         ))}
