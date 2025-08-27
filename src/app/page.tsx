@@ -17,13 +17,13 @@ const translations = {
     description: "Count is updated in real-time for all users.",
     increment: "Increment",
     decrement: "Decrement",
-    setManualValue: "Set Manual Value",
-    updateCount: "Update Count",
+    setManualValue: "Add to Count",
+    updateCount: "Add Value",
     updateSuccess: "Success",
     updateSuccessDesc: "The count has been updated successfully.",
     updateError: "Error",
     updateErrorDesc: "Could not update the count.",
-    enterNumber: "Enter a number",
+    enterNumber: "Enter a number to add",
     settings: "Settings",
   },
   gu: {
@@ -31,13 +31,13 @@ const translations = {
     description: "ગણતરી બધા વપરાશકર્તાઓ માટે વાસ્તવિક સમયમાં અપડેટ થાય છે.",
     increment: "વધારો",
     decrement: "ઘટાડો",
-    setManualValue: "મેન્યુઅલ મૂલ્ય સેટ કરો",
-    updateCount: "ગણતરી અપડેટ કરો",
+    setManualValue: "ગણતરીમાં ઉમેરો",
+    updateCount: "મૂલ્ય ઉમેરો",
     updateSuccess: "સફળતા",
     updateSuccessDesc: "ગણતરી સફળતાપૂર્વક અપડેટ કરવામાં આવી છે.",
     updateError: "ભૂલ",
     updateErrorDesc: "ગણતરી અપડેટ કરી શકાઈ નથી.",
-    enterNumber: "એક નંબર દાખલ કરો",
+    enterNumber: "ઉમેરવા માટે એક નંબર દાખલ કરો",
     settings: "સેટિંગ્સ",
   },
 };
@@ -96,8 +96,9 @@ export default function Home() {
   };
 
   const handleManualUpdate = async () => {
-    const newCount = parseInt(manualCount, 10);
-    if (!isNaN(newCount)) {
+    const valueToAdd = parseInt(manualCount, 10);
+    if (!isNaN(valueToAdd)) {
+      const newCount = count + valueToAdd;
       setIsUpdating(true);
       const result = await updateCountInDb(newCount);
       setIsUpdating(false);
