@@ -96,12 +96,9 @@ export default function Home() {
         let prevCount = 0;
         if (docSnap.exists()) {
           prevCount = docSnap.data().value;
-        } else {
-          // If the document doesn't exist, we'll create it in the transaction.
-          // This handles the initial case gracefully.
         }
         const nextCount = typeof newCount === 'function' ? newCount(prevCount) : newCount;
-        transaction.set(docRef, { value: nextCount });
+        transaction.set(docRef, { value: nextCount }, { merge: true });
       });
     } catch (error) {
       console.error("Failed to update count:", error);
