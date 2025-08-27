@@ -475,27 +475,29 @@ export default function Home() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4 w-full">
-            <Button
-              variant="outline"
-              size="lg"
-              className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
-              onClick={handleDecrement}
-              disabled={isMutating || count === null || count <= 0 || !!error || !isLoggedIn}
-            >
-              <span className="sr-only">{t.decrement}</span>
-              {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
-            </Button>
-            <Button
-              size="lg"
-              className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
-              onClick={handleIncrement}
-              disabled={isMutating || count === null || !!error || !isLoggedIn}
-            >
-              <span className="sr-only">{t.increment}</span>
-              {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
-            </Button>
-          </div>
+          {isLoggedIn && (
+            <div className="grid grid-cols-2 gap-4 w-full">
+              <Button
+                variant="outline"
+                size="lg"
+                className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
+                onClick={handleDecrement}
+                disabled={isMutating || count === null || count <= 0 || !!error}
+              >
+                <span className="sr-only">{t.decrement}</span>
+                {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
+              </Button>
+              <Button
+                size="lg"
+                className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
+                onClick={handleIncrement}
+                disabled={isMutating || count === null || !!error}
+              >
+                <span className="sr-only">{t.increment}</span>
+                {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
+              </Button>
+            </div>
+          )}
         </CardContent>
         {recentEntries.length > 0 && (
           <CardFooter className="flex-col items-start gap-4">
@@ -549,3 +551,5 @@ export default function Home() {
     </>
   );
 }
+
+    
