@@ -5,13 +5,15 @@ import { getFirestore } from "firebase/firestore";
 // https://firebase.google.com/docs/web/setup#available-libraries
 
 // Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-  projectId: "tally-counter-utx8n",
-  appId: "1:35401017174:web:c41bb2fbe74d68fe7618f7",
-  storageBucket: "tally-counter-utx8n.firebasestorage.app",
-  apiKey: "AIzaSyBtm-fW2zmZrt0RTMCWj_5bJTzNfCMh1WY",
-  authDomain: "tally-counter-utx8n.firebaseapp.com",
-  messagingSenderId: "35401017174",
+  apiKey: "AIzaSyBv4gEnAGuOqQKCF1s03fBdK8mDISuT528",
+  authDomain: "mission-51-lakhs-durud-sharif.firebaseapp.com",
+  projectId: "mission-51-lakhs-durud-sharif",
+  storageBucket: "mission-51-lakhs-durud-sharif.firebasestorage.app",
+  messagingSenderId: "390678405196",
+  appId: "1:390678405196:web:32b5ea9663a3006b7414e9",
+  measurementId: "G-LJZ4DKL2S9"
 };
 
 // Initialize Firebase
