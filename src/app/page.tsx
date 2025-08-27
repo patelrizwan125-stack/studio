@@ -21,15 +21,29 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+  } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle } from "lucide-react";
-import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit } from "firebase/firestore";
+import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2 } from "lucide-react";
+import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
+import { Toaster } from "@/components/ui/toaster";
+
 
 const COUNTER_ID = "global_counter";
 const TARGET_COUNT = 5100000;
@@ -47,7 +61,7 @@ interface ManualEntry {
 const translations = {
   en: {
     title: "Mission 51 lakhs Durud Sharif",
-    description: "The count is synced in real-time.",
+    description: "",
     settings: "Settings",
     manualEntry: "Manual Entry",
     manualEntryDescription: "Add a value to the current count or set it to a new value.",
@@ -62,12 +76,19 @@ const translations = {
     remaining: "Remaining",
     recentEntries: "Recent Manual Entries",
     added: "added",
+    revert: "Revert",
+    revertConfirmTitle: "Are you sure?",
+    revertConfirmDescription: "This will subtract {value} from the total count. This action cannot be undone.",
+    cancel: "Cancel",
+    continue: "Continue",
+    revertSuccess: "Entry reverted successfully.",
+    revertError: "Failed to revert entry.",
     errorTitle: "Connection Error",
     errorDescription: "Could not connect to the database. Please check Firestore security rules and internet connection.",
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
-    description: "ગણતરી રીઅલ-ટાઇમમાં સિંક થાય છે.",
+    description: "",
     settings: "સેટિંગ્સ",
     manualEntry: "મેન્યુઅલ એન્ટ્રી",
     manualEntryDescription: "વર્તમાન ગણતરીમાં મૂલ્ય ઉમેરો અથવા તેને નવા મૂલ્ય પર સેટ કરો.",
@@ -82,6 +103,13 @@ const translations = {
     remaining: "બાકી",
     recentEntries: "તાજેતરની મેન્યુઅલ એન્ટ્રીઓ",
     added: "ઉમેર્યું",
+    revert: "પૂર્વવત્ કરો",
+    revertConfirmTitle: "તમે ખાતરી કરો છો?",
+    revertConfirmDescription: "આ કુલ ગણતરીમાંથી {value} બાદ કરશે. આ ક્રિયા પૂર્વવત્ કરી શકાતી નથી.",
+    cancel: "રદ કરો",
+    continue: "ચાલુ રાખો",
+    revertSuccess: "એન્ટ્રી સફળતાપૂર્વક પૂર્વવત્ કરવામાં આવી.",
+    revertError: "એન્ટ્રી પૂર્વવત્ કરવામાં નિષ્ફળ.",
     errorTitle: "કનેક્શન ભૂલ",
     errorDescription: "ડેટાબેઝ સાથે કનેક્ટ થઈ શક્યું નથી. કૃપા કરીને ફાયરસ્ટોર સુરક્ષા નિયમો અને ઇન્ટરનેટ કનેક્શન તપાસો.",
   },
@@ -98,6 +126,7 @@ export default function Home() {
   const [language, setLanguage] = useState<"en" | "gu">("en");
   const [recentEntries, setRecentEntries] = useState<ManualEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
 
   const t = translations[language];
@@ -107,7 +136,7 @@ export default function Home() {
 
   useEffect(() => {
     const docRef = doc(db, "counters", COUNTER_ID);
-    const unsubscribe = onSnapshot(docRef, 
+    const unsubscribe = onSnapshot(docRef,
       (docSnap) => {
         setError(null);
         if (docSnap.exists()) {
@@ -135,7 +164,7 @@ export default function Home() {
   useEffect(() => {
     const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
     const q = query(entriesRef, orderBy("timestamp", "desc"), limit(20));
-    const unsubscribe = onSnapshot(q, 
+    const unsubscribe = onSnapshot(q,
       (querySnapshot) => {
         const entries: ManualEntry[] = [];
         querySnapshot.forEach((doc) => {
@@ -145,8 +174,6 @@ export default function Home() {
       },
       (err) => {
         console.error("Error listening to manual entries:", err);
-        // We can choose to show an error for this as well, but for now we'll just log it
-        // and show an empty list. This is less critical than the main counter.
         setRecentEntries([]);
       }
     );
@@ -209,6 +236,32 @@ export default function Home() {
     }
   };
 
+  const handleRevertEntry = async (entry: ManualEntry) => {
+    if (isMutating || error) return;
+    setIsUpdating(true);
+    const counterDocRef = doc(db, "counters", COUNTER_ID);
+    const entryDocRef = doc(db, "counters", COUNTER_ID, "manual_entries", entry.id);
+  
+    try {
+      await runTransaction(db, async (transaction) => {
+        const counterDoc = await transaction.get(counterDocRef);
+        if (!counterDoc.exists()) {
+          throw "Counter document does not exist!";
+        }
+        const currentCount = counterDoc.data().value;
+        const newCount = currentCount - entry.value;
+        transaction.update(counterDocRef, { value: newCount });
+        transaction.delete(entryDocRef);
+      });
+      toast({ title: t.revertSuccess, variant: "default" });
+    } catch (e) {
+      console.error("Failed to revert entry:", e);
+      toast({ title: t.revertError, variant: "destructive" });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   const formatTimeAgo = (timestamp: ManualEntry['timestamp']) => {
     if (!timestamp) return '';
     const date = new Date(timestamp.seconds * 1000);
@@ -230,7 +283,9 @@ export default function Home() {
 
 
   return (
-    <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4 bg-gray-100">
+    <>
+    <Toaster />
+    <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4 bg-gray-50">
       <Card className="w-full max-w-md shadow-lg">
         <CardHeader className="flex flex-col gap-4">
           <div className="flex flex-row items-start justify-between">
@@ -307,7 +362,7 @@ export default function Home() {
           )}
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-8">
-          <div className={cn("grid grid-cols-2 gap-4 w-full text-center", language === 'gu' && 'font-noto-gujarati')}>
+           <div className={cn("grid grid-cols-2 gap-4 w-full text-center", language === 'gu' && 'font-noto-gujarati')}>
             <div>
               <p className="text-sm text-muted-foreground">{t.targetValue}</p>
               <p className="text-2xl font-bold">{numberFormatter.format(TARGET_COUNT)}</p>
@@ -317,7 +372,6 @@ export default function Home() {
               <p className="text-2xl font-bold">{remainingCount !== null ? numberFormatter.format(remainingCount) : '...'}</p>
             </div>
           </div>
-
           <div className="relative w-full flex items-center justify-center">
             {count === null && !error ? (
               <LoaderCircle className="h-16 w-16 animate-spin text-primary" />
@@ -340,7 +394,7 @@ export default function Home() {
               disabled={isMutating || count === null || count <= 0 || !!error}
             >
               <span className="sr-only">{t.decrement}</span>
-              {isMutating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
+              {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
             </Button>
             <Button
               size="lg"
@@ -349,7 +403,7 @@ export default function Home() {
               disabled={isMutating || count === null || !!error}
             >
               <span className="sr-only">{t.increment}</span>
-              {isMutating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
+              {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
             </Button>
           </div>
         </CardContent>
@@ -362,14 +416,35 @@ export default function Home() {
                     {t.recentEntries}
                 </h3>
                 <ScrollArea className="h-40 w-full rounded-md border p-2">
-                    <div className="space-y-2">
+                    <div className="space-y-1">
                         {recentEntries.map((entry) => (
-                            <div key={entry.id} className="text-sm flex justify-between items-center">
+                            <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md hover:bg-gray-100">
                                 <div>
                                     <span className="font-semibold">{entry.name}</span>
                                     <span className="text-muted-foreground"> {language === 'gu' ? '' : t.added} {numberFormatter.format(entry.value)}{language === 'gu' ? ' ' + t.added : ''}</span>
                                 </div>
+                                <div className="flex items-center gap-2">
                                 <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
+                                <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isMutating}>
+                                            <Undo2 className="h-4 w-4 text-destructive" />
+                                        </Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent className={cn(language === 'gu' && 'font-noto-gujarati')}>
+                                        <AlertDialogHeader>
+                                        <AlertDialogTitle>{t.revertConfirmTitle}</AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            {t.revertConfirmDescription.replace('{value}', numberFormatter.format(entry.value))}
+                                        </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                        <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+                                        <AlertDialogAction onClick={() => handleRevertEntry(entry)} className="bg-destructive hover:bg-destructive/90">{t.continue}</AlertDialogAction>
+                                        </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                </AlertDialog>
+                                </div>
                             </div>
                         ))}
                     </div>
@@ -379,5 +454,7 @@ export default function Home() {
         )}
       </Card>
     </main>
+    </>
   );
 }
+
