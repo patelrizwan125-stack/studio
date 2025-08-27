@@ -19,8 +19,7 @@ const translations = {
     decrement: "Decrement",
     settings: "Settings",
     manualUpdateTitle: "Manual Count Update",
-    enterNumber: "Enter a number",
-    addCount: "Add to Count",
+    enterNumber: "Enter a number to set the count",
     setCount: "Set Count",
     updateSuccess: "Success",
     updateSuccessDesc: "The count has been updated successfully.",
@@ -34,8 +33,7 @@ const translations = {
     decrement: "ઘટાડો",
     settings: "સેટિંગ્સ",
     manualUpdateTitle: "મેન્યુઅલ ગણતરી અપડેટ",
-    enterNumber: "નંબર દાખલ કરો",
-    addCount: "ગણતરીમાં ઉમેરો",
+    enterNumber: "ગણતરી સેટ કરવા માટે નંબર દાખલ કરો",
     setCount: "ગણતરી સેટ કરો",
     updateSuccess: "સફળતા",
     updateSuccessDesc: "ગણતરી સફળતાપૂર્વક અપડેટ કરવામાં આવી છે.",
@@ -78,6 +76,7 @@ export default function Home() {
     try {
       const docRef = doc(db, "counters", COUNTER_ID);
       await setDoc(docRef, { value: newCount });
+      setCount(newCount); // Optimistically update UI
       if (showToast) {
         toast({
             title: t.updateSuccess,
@@ -85,6 +84,7 @@ export default function Home() {
         });
       }
       setManualCount("");
+      setIsSettingsOpen(false); // Close dialog on success
     } catch (error) {
       console.error("Error updating document: ", error);
       if (showToast) {
@@ -101,32 +101,23 @@ export default function Home() {
 
 
   const handleIncrement = async () => {
-    const newCount = count + 1;
-    await updateCountInDb(newCount, false);
+    await updateCountInDb(count + 1, false);
     setKey(prev => prev + 1);
   };
 
   const handleDecrement = async () => {
     if (count <= 0) return;
-    const newCount = count - 1;
-    await updateCountInDb(newCount, false);
+    await updateCountInDb(count - 1, false);
     setKey(prev => prev + 1);
   };
   
-  const handleAddValue = async () => {
-    const valueToAdd = parseInt(manualCount, 10);
-    if (!isNaN(valueToAdd)) {
-        const newCount = count + valueToAdd;
-        await updateCountInDb(newCount);
-    }
-  };
-
-  const handleSetValue = async () => {
+  const handleSetCount = async () => {
     const valueToSet = parseInt(manualCount, 10);
-    if (!isNaN(valueToSet)) {
+    if (!isNaN(valueToSet) && valueToSet >= 0) {
         await updateCountInDb(valueToSet);
     }
   };
+
 
   const fontClass = language === 'gu' ? 'font-noto-gujarati' : '';
 
@@ -147,7 +138,7 @@ export default function Home() {
                   key={key}
                   className="text-8xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
               >
-                  {count}
+                  {new Intl.NumberFormat().format(count)}
               </span>
           </div>
           <div className="grid grid-cols-2 gap-4 w-full">
@@ -184,10 +175,7 @@ export default function Home() {
                 />
               </div>
               <div className="flex justify-end gap-2">
-                <Button onClick={handleAddValue} disabled={isUpdating || !manualCount}>
-                  {isUpdating ? "..." : t.addCount}
-                </Button>
-                <Button onClick={handleSetValue} disabled={isUpdating || !manualCount}>
+                <Button onClick={handleSetCount} disabled={isUpdating || !manualCount}>
                   {isUpdating ? "..." : t.setCount}
                 </Button>
               </div>
