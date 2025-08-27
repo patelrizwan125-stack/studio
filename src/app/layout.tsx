@@ -3,7 +3,7 @@ import type {Metadata} from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Cloud Counter',
+  title: 'Mission 51 lakhs Durud Sharif',
   description: 'A simple, cloud-synced counter app',
 };
 

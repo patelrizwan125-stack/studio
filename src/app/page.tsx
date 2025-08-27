@@ -31,7 +31,7 @@ const COUNTER_ID = "global_counter";
 
 const translations = {
   en: {
-    title: "Cloud Counter",
+    title: "Mission 51 lakhs Durud Sharif",
     description: "The count is synced in real-time.",
     settings: "Settings",
     manualEntry: "Manual Entry",
@@ -44,7 +44,7 @@ const translations = {
     loading: "Loading...",
   },
   gu: {
-    title: "ક્લાઉડ કાઉન્ટર",
+    title: "મિશન 51 લાખ દુરૂદ શરીફ",
     description: "ગણતરી રીઅલ-ટાઇમમાં સિંક થાય છે.",
     settings: "સેટિંગ્સ",
     manualEntry: "મેન્યુઅલ એન્ટ્રી",
@@ -96,6 +96,9 @@ export default function Home() {
         let prevCount = 0;
         if (docSnap.exists()) {
           prevCount = docSnap.data().value;
+        } else {
+          // If the document doesn't exist, we'll create it in the transaction.
+          // This handles the initial case gracefully.
         }
         const nextCount = typeof newCount === 'function' ? newCount(prevCount) : newCount;
         transaction.set(docRef, { value: nextCount });
