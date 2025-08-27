@@ -73,24 +73,28 @@ export default function Home() {
     return () => unsubscribe();
   }, []);
 
-  const updateCountInDb = async (newCount: number) => {
+  const updateCountInDb = async (newCount: number, showToast: boolean = true) => {
     setIsUpdating(true);
     try {
       const docRef = doc(db, "counters", COUNTER_ID);
       await setDoc(docRef, { value: newCount });
-      toast({
-          title: t.updateSuccess,
-          description: t.updateSuccessDesc,
-      });
+      if (showToast) {
+        toast({
+            title: t.updateSuccess,
+            description: t.updateSuccessDesc,
+        });
+      }
       setManualCount("");
       return { success: true };
     } catch (error) {
       console.error("Error updating document: ", error);
-      toast({
-          title: t.updateError,
-          description: t.updateErrorDesc,
-          variant: "destructive",
-      });
+      if (showToast) {
+        toast({
+            title: t.updateError,
+            description: t.updateErrorDesc,
+            variant: "destructive",
+        });
+      }
       return { success: false, error: "Failed to update count." };
     } finally {
       setIsUpdating(false);
@@ -100,14 +104,14 @@ export default function Home() {
 
   const handleIncrement = async () => {
     const newCount = count + 1;
-    await updateCountInDb(newCount);
+    await updateCountInDb(newCount, false);
     setKey(prev => prev + 1);
   };
 
   const handleDecrement = async () => {
     if (count <= 0) return;
     const newCount = count - 1;
-    await updateCountInDb(newCount);
+    await updateCountInDb(newCount, false);
     setKey(prev => prev + 1);
   };
   
