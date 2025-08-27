@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import Image from "next/image";
 import {
   Card,
   CardContent,
@@ -75,8 +76,7 @@ export default function Home() {
   const t = translations[language];
   const isMutating = isUpdating || isPending;
   const remainingCount = count !== null ? Math.max(0, TARGET_COUNT - count) : null;
-  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu' : 'en-US', { numberingSystem: language === 'gu' ? 'gujr' : undefined });
-
+  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US', { numberingSystem: language === 'gu' ? 'gujr' : 'latn' });
 
   useEffect(() => {
     const docRef = doc(db, "counters", COUNTER_ID);
@@ -88,6 +88,7 @@ export default function Home() {
           setKey(prev => prev + 1);
         });
       } else {
+        // Doc doesn't exist, so create it.
         setDoc(docRef, { value: 0 });
       }
     });
@@ -142,8 +143,15 @@ export default function Home() {
 
 
   return (
-    <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-sm shadow-lg">
+    <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4">
+       <Image
+          src="https://picsum.photos/1920/1080"
+          alt="Madina Sharif"
+          fill
+          className="object-cover -z-10 brightness-75"
+          data-ai-hint="mosque sunset"
+        />
+      <Card className="w-full max-w-sm shadow-lg bg-card/80 backdrop-blur-sm">
         <CardHeader className="flex flex-col gap-4">
           <div className="flex flex-row items-center justify-between">
             <div className={cn(language === 'gu' && 'font-noto-gujarati')}>
@@ -204,7 +212,7 @@ export default function Home() {
             ) : (
               <span
                 key={key}
-                className="text-7xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
+                className="text-6xl md:text-7xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
               >
                 {numberFormatter.format(count)}
               </span>
