@@ -105,6 +105,7 @@ export default function Home() {
   };
 
   const handleDecrement = async () => {
+    if (count <= 0) return;
     const newCount = count - 1;
     await updateCountInDb(newCount);
     setKey(prev => prev + 1);
@@ -148,7 +149,7 @@ export default function Home() {
               </span>
           </div>
           <div className="grid grid-cols-2 gap-4 w-full">
-            <Button variant="outline" size="lg" className="py-8 text-3xl rounded-full h-24 w-24 mx-auto" onClick={handleDecrement} disabled={isUpdating}>
+            <Button variant="outline" size="lg" className="py-8 text-3xl rounded-full h-24 w-24 mx-auto" onClick={handleDecrement} disabled={isUpdating || count <= 0}>
               <span className="sr-only">{t.decrement}</span>
               <Minus className="h-10 w-10" />
             </Button>
