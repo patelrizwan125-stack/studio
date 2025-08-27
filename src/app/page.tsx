@@ -307,6 +307,17 @@ export default function Home() {
           )}
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-8">
+          <div className={cn("grid grid-cols-2 gap-4 w-full text-center", language === 'gu' && 'font-noto-gujarati')}>
+            <div>
+              <p className="text-sm text-muted-foreground">{t.targetValue}</p>
+              <p className="text-2xl font-bold">{numberFormatter.format(TARGET_COUNT)}</p>
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">{t.remaining}</p>
+              <p className="text-2xl font-bold">{remainingCount !== null ? numberFormatter.format(remainingCount) : '...'}</p>
+            </div>
+          </div>
+
           <div className="relative w-full flex items-center justify-center">
             {count === null && !error ? (
               <LoaderCircle className="h-16 w-16 animate-spin text-primary" />
@@ -318,17 +329,6 @@ export default function Home() {
                 {numberFormatter.format(count ?? 0)}
               </span>
             )}
-          </div>
-
-          <div className={cn("grid grid-cols-2 gap-4 w-full text-center", language === 'gu' && 'font-noto-gujarati')}>
-            <div>
-              <p className="text-sm text-muted-foreground">{t.targetValue}</p>
-              <p className="text-2xl font-bold">{numberFormatter.format(TARGET_COUNT)}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">{t.remaining}</p>
-              <p className="text-2xl font-bold">{remainingCount !== null ? numberFormatter.format(remainingCount) : '...'}</p>
-            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4 w-full">
