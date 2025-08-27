@@ -23,12 +23,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Minus, Plus, Settings, LoaderCircle, Users } from "lucide-react";
+import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle } from "lucide-react";
 import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 const COUNTER_ID = "global_counter";
 const TARGET_COUNT = 5100000;
@@ -61,6 +62,8 @@ const translations = {
     remaining: "Remaining",
     recentEntries: "Recent Manual Entries",
     added: "added",
+    errorTitle: "Connection Error",
+    errorDescription: "Could not connect to the database. Please check Firestore security rules and internet connection.",
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
@@ -79,6 +82,8 @@ const translations = {
     remaining: "બાકી",
     recentEntries: "તાજેતરની મેન્યુઅલ એન્ટ્રીઓ",
     added: "ઉમેર્યું",
+    errorTitle: "કનેક્શન ભૂલ",
+    errorDescription: "ડેટાબેઝ સાથે કનેક્ટ થઈ શક્યું નથી. કૃપા કરીને ફાયરસ્ટોર સુરક્ષા નિયમો અને ઇન્ટરનેટ કનેક્શન તપાસો.",
   },
 };
 
@@ -92,6 +97,7 @@ export default function Home() {
   const [isPending, startTransition] = useTransition();
   const [language, setLanguage] = useState<"en" | "gu">("en");
   const [recentEntries, setRecentEntries] = useState<ManualEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
 
   const t = translations[language];
@@ -101,35 +107,54 @@ export default function Home() {
 
   useEffect(() => {
     const docRef = doc(db, "counters", COUNTER_ID);
-    const unsubscribe = onSnapshot(docRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const newCount = docSnap.data().value;
-        setCount(newCount);
-        startTransition(() => {
-          setKey(prev => prev + 1);
-        });
-      } else {
-        setDoc(docRef, { value: 0 });
+    const unsubscribe = onSnapshot(docRef, 
+      (docSnap) => {
+        setError(null);
+        if (docSnap.exists()) {
+          const newCount = docSnap.data().value;
+          setCount(newCount);
+          startTransition(() => {
+            setKey(prev => prev + 1);
+          });
+        } else {
+          setDoc(docRef, { value: 0 }).catch(e => {
+             console.error("Failed to initialize counter:", e);
+             setError(t.errorDescription);
+          });
+        }
+      },
+      (err) => {
+        console.error("Error listening to counter:", err);
+        setError(t.errorDescription);
+        setCount(0); // Set a default value on error
       }
-    });
+    );
     return () => unsubscribe();
-  }, []);
+  }, [t.errorDescription]);
 
   useEffect(() => {
     const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
     const q = query(entriesRef, orderBy("timestamp", "desc"), limit(20));
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const entries: ManualEntry[] = [];
-      querySnapshot.forEach((doc) => {
-        entries.push({ id: doc.id, ...doc.data() } as ManualEntry);
-      });
-      setRecentEntries(entries);
-    });
+    const unsubscribe = onSnapshot(q, 
+      (querySnapshot) => {
+        const entries: ManualEntry[] = [];
+        querySnapshot.forEach((doc) => {
+          entries.push({ id: doc.id, ...doc.data() } as ManualEntry);
+        });
+        setRecentEntries(entries);
+      },
+      (err) => {
+        console.error("Error listening to manual entries:", err);
+        // We can choose to show an error for this as well, but for now we'll just log it
+        // and show an empty list. This is less critical than the main counter.
+        setRecentEntries([]);
+      }
+    );
     return () => unsubscribe();
   }, []);
 
   const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number}) => {
-    if (isMutating) return;
+    if (isMutating || error) return;
     setIsUpdating(true);
     const docRef = doc(db, "counters", COUNTER_ID);
     try {
@@ -141,12 +166,6 @@ export default function Home() {
         }
         const nextCount = typeof newCount === 'function' ? newCount(prevCount) : newCount;
         transaction.set(docRef, { value: nextCount }, { merge: true });
-
-        if (entry) {
-            const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
-            // In a transaction, we can't use serverTimestamp, so we add the doc outside the transaction scope later.
-            // But we can stage it here. For simplicity, we'll add it after.
-        }
       });
 
       if (entry) {
@@ -156,13 +175,14 @@ export default function Home() {
 
     } catch (error) {
       console.error("Failed to update count:", error);
+      setError(t.errorDescription);
     } finally {
       setIsUpdating(false);
       setInputValue("");
       setNameValue("");
       setIsDialogOpen(false);
     }
-  }, [isMutating]);
+  }, [isMutating, error, t.errorDescription]);
 
   const handleIncrement = () => {
     updateCountInDb(prev => prev + 1);
@@ -278,17 +298,24 @@ export default function Home() {
             <Button variant={language === 'en' ? 'default' : 'outline'} onClick={() => setLanguage('en')}>English</Button>
             <Button variant={language === 'gu' ? 'default' : 'outline'} onClick={() => setLanguage('gu')} className="font-noto-gujarati">ગુજરાતી</Button>
           </div>
+           {error && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>{t.errorTitle}</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-8">
           <div className="relative w-full flex items-center justify-center">
-            {count === null ? (
+            {count === null && !error ? (
               <LoaderCircle className="h-16 w-16 animate-spin text-primary" />
             ) : (
               <span
                 key={key}
                 className="text-6xl md:text-7xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
               >
-                {numberFormatter.format(count)}
+                {numberFormatter.format(count ?? 0)}
               </span>
             )}
           </div>
@@ -310,7 +337,7 @@ export default function Home() {
               size="lg"
               className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
               onClick={handleDecrement}
-              disabled={isMutating || count === null || count <= 0}
+              disabled={isMutating || count === null || count <= 0 || !!error}
             >
               <span className="sr-only">{t.decrement}</span>
               {isMutating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
@@ -319,7 +346,7 @@ export default function Home() {
               size="lg"
               className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
               onClick={handleIncrement}
-              disabled={isMutating || count === null}
+              disabled={isMutating || count === null || !!error}
             >
               <span className="sr-only">{t.increment}</span>
               {isMutating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
@@ -354,5 +381,3 @@ export default function Home() {
     </main>
   );
 }
-
-    
