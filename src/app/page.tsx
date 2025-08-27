@@ -17,28 +17,30 @@ const translations = {
     description: "Count is updated in real-time for all users.",
     increment: "Increment",
     decrement: "Decrement",
-    setManualValue: "Add to Count",
-    updateCount: "Add Value",
+    settings: "Settings",
+    manualUpdateTitle: "Manual Count Update",
+    enterNumber: "Enter a number",
+    addCount: "Add to Count",
+    setCount: "Set Count",
     updateSuccess: "Success",
     updateSuccessDesc: "The count has been updated successfully.",
     updateError: "Error",
     updateErrorDesc: "Could not update the count.",
-    enterNumber: "Enter a number to add",
-    settings: "Settings",
   },
   gu: {
     title: "મિશન ૫૧ લાખ દુરૂદ શરીફ",
     description: "ગણતરી બધા વપરાશકર્તાઓ માટે વાસ્તવિક સમયમાં અપડેટ થાય છે.",
     increment: "વધારો",
     decrement: "ઘટાડો",
-    setManualValue: "ગણતરીમાં ઉમેરો",
-    updateCount: "મૂલ્ય ઉમેરો",
+    settings: "સેટિંગ્સ",
+    manualUpdateTitle: "મેન્યુઅલ ગણતરી અપડેટ",
+    enterNumber: "નંબર દાખલ કરો",
+    addCount: "ગણતરીમાં ઉમેરો",
+    setCount: "ગણતરી સેટ કરો",
     updateSuccess: "સફળતા",
     updateSuccessDesc: "ગણતરી સફળતાપૂર્વક અપડેટ કરવામાં આવી છે.",
     updateError: "ભૂલ",
     updateErrorDesc: "ગણતરી અપડેટ કરી શકાઈ નથી.",
-    enterNumber: "ઉમેરવા માટે એક નંબર દાખલ કરો",
-    settings: "સેટિંગ્સ",
   },
 };
 
@@ -72,13 +74,26 @@ export default function Home() {
   }, []);
 
   const updateCountInDb = async (newCount: number) => {
+    setIsUpdating(true);
     try {
       const docRef = doc(db, "counters", COUNTER_ID);
       await setDoc(docRef, { value: newCount });
+      toast({
+          title: t.updateSuccess,
+          description: t.updateSuccessDesc,
+      });
+      setManualCount("");
       return { success: true };
     } catch (error) {
       console.error("Error updating document: ", error);
+      toast({
+          title: t.updateError,
+          description: t.updateErrorDesc,
+          variant: "destructive",
+      });
       return { success: false, error: "Failed to update count." };
+    } finally {
+      setIsUpdating(false);
     }
   };
 
@@ -94,28 +109,19 @@ export default function Home() {
     await updateCountInDb(newCount);
     setKey(prev => prev + 1);
   };
-
-  const handleManualUpdate = async () => {
+  
+  const handleAddValue = async () => {
     const valueToAdd = parseInt(manualCount, 10);
     if (!isNaN(valueToAdd)) {
-      const newCount = count + valueToAdd;
-      setIsUpdating(true);
-      const result = await updateCountInDb(newCount);
-      setIsUpdating(false);
-      if (result.success) {
-        toast({
-            title: t.updateSuccess,
-            description: t.updateSuccessDesc,
-        });
-        setManualCount("");
-        setIsSettingsOpen(false);
-      } else {
-          toast({
-              title: t.updateError,
-              description: t.updateErrorDesc,
-              variant: "destructive",
-          });
-      }
+        const newCount = count + valueToAdd;
+        await updateCountInDb(newCount);
+    }
+  };
+
+  const handleSetValue = async () => {
+    const valueToSet = parseInt(manualCount, 10);
+    if (!isNaN(valueToSet)) {
+        await updateCountInDb(valueToSet);
     }
   };
 
@@ -162,7 +168,7 @@ export default function Home() {
             </DialogTrigger>
             <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
-                <DialogTitle>{t.setManualValue}</DialogTitle>
+                <DialogTitle>{t.manualUpdateTitle}</DialogTitle>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <Input
@@ -174,9 +180,14 @@ export default function Home() {
                   disabled={isUpdating}
                 />
               </div>
-              <Button onClick={handleManualUpdate} disabled={isUpdating || !manualCount}>
-                {isUpdating ? "..." : t.updateCount}
-              </Button>
+              <div className="flex justify-end gap-2">
+                <Button onClick={handleAddValue} disabled={isUpdating || !manualCount}>
+                  {isUpdating ? "..." : t.addCount}
+                </Button>
+                <Button onClick={handleSetValue} disabled={isUpdating || !manualCount}>
+                  {isUpdating ? "..." : t.setCount}
+                </Button>
+              </div>
             </DialogContent>
           </Dialog>
         </CardFooter>
