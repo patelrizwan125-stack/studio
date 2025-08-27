@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useTransition } from "react";
@@ -22,13 +23,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Minus, Plus, Settings, LoaderCircle } from "lucide-react";
-import { doc, onSnapshot, setDoc, runTransaction } from "firebase/firestore";
+import { Minus, Plus, Settings, LoaderCircle, Users } from "lucide-react";
+import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 
 const COUNTER_ID = "global_counter";
 const TARGET_COUNT = 5100000;
+
+interface ManualEntry {
+  id: string;
+  name: string;
+  value: number;
+  timestamp: {
+    seconds: number;
+    nanoseconds: number;
+  } | null;
+}
 
 const translations = {
   en: {
@@ -38,6 +51,7 @@ const translations = {
     manualEntry: "Manual Entry",
     manualEntryDescription: "Add a value to the current count or set it to a new value.",
     valueLabel: "Value",
+    nameLabel: "Name",
     addToCount: "Add to Count",
     setCount: "Set Count",
     decrement: "Decrement",
@@ -45,6 +59,8 @@ const translations = {
     loading: "Loading...",
     targetValue: "Target Value",
     remaining: "Remaining",
+    recentEntries: "Recent Manual Entries",
+    added: "added",
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
@@ -53,6 +69,7 @@ const translations = {
     manualEntry: "મેન્યુઅલ એન્ટ્રી",
     manualEntryDescription: "વર્તમાન ગણતરીમાં મૂલ્ય ઉમેરો અથવા તેને નવા મૂલ્ય પર સેટ કરો.",
     valueLabel: "મૂલ્ય",
+    nameLabel: "નામ",
     addToCount: "ગણતરીમાં ઉમેરો",
     setCount: "ગણતરી સેટ કરો",
     decrement: "ઘટાડો",
@@ -60,6 +77,8 @@ const translations = {
     loading: "લોડ કરી રહ્યું છે...",
     targetValue: "લક્ષ્ય મૂલ્ય",
     remaining: "બાકી",
+    recentEntries: "તાજેતરની મેન્યુઅલ એન્ટ્રીઓ",
+    added: "ઉમેર્યું",
   },
 };
 
@@ -68,9 +87,12 @@ export default function Home() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [key, setKey] = useState(0);
   const [inputValue, setInputValue] = useState("");
+  const [nameValue, setNameValue] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [language, setLanguage] = useState<"en" | "gu">("en");
+  const [recentEntries, setRecentEntries] = useState<ManualEntry[]>([]);
+
 
   const t = translations[language];
   const isMutating = isUpdating || isPending;
@@ -87,14 +109,26 @@ export default function Home() {
           setKey(prev => prev + 1);
         });
       } else {
-        // Doc doesn't exist, so create it.
         setDoc(docRef, { value: 0 });
       }
     });
     return () => unsubscribe();
   }, []);
 
-  const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number)) => {
+  useEffect(() => {
+    const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
+    const q = query(entriesRef, orderBy("timestamp", "desc"), limit(20));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const entries: ManualEntry[] = [];
+      querySnapshot.forEach((doc) => {
+        entries.push({ id: doc.id, ...doc.data() } as ManualEntry);
+      });
+      setRecentEntries(entries);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number}) => {
     if (isMutating) return;
     setIsUpdating(true);
     const docRef = doc(db, "counters", COUNTER_ID);
@@ -107,11 +141,26 @@ export default function Home() {
         }
         const nextCount = typeof newCount === 'function' ? newCount(prevCount) : newCount;
         transaction.set(docRef, { value: nextCount }, { merge: true });
+
+        if (entry) {
+            const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
+            // In a transaction, we can't use serverTimestamp, so we add the doc outside the transaction scope later.
+            // But we can stage it here. For simplicity, we'll add it after.
+        }
       });
+
+      if (entry) {
+        const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
+        await addDoc(entriesRef, { ...entry, timestamp: serverTimestamp() });
+      }
+
     } catch (error) {
       console.error("Failed to update count:", error);
     } finally {
       setIsUpdating(false);
+      setInputValue("");
+      setNameValue("");
+      setIsDialogOpen(false);
     }
   }, [isMutating]);
 
@@ -126,26 +175,45 @@ export default function Home() {
 
   const handleManualAdd = () => {
     const valueToAdd = parseInt(inputValue, 10);
-    if (!isNaN(valueToAdd)) {
-      updateCountInDb(prev => prev + valueToAdd);
-      setInputValue("");
+    const name = nameValue.trim();
+    if (!isNaN(valueToAdd) && name) {
+      updateCountInDb(prev => prev + valueToAdd, { name, value: valueToAdd });
     }
   };
 
   const handleManualSet = () => {
     const valueToSet = parseInt(inputValue, 10);
-    if (!isNaN(valueToSet)) {
-      updateCountInDb(valueToSet);
-      setInputValue("");
+    const name = nameValue.trim();
+    if (!isNaN(valueToSet) && name) {
+      updateCountInDb(valueToSet, { name, value: valueToSet });
     }
+  };
+
+  const formatTimeAgo = (timestamp: ManualEntry['timestamp']) => {
+    if (!timestamp) return '';
+    const date = new Date(timestamp.seconds * 1000);
+    const now = new Date();
+    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+    let interval = seconds / 31536000;
+    if (interval > 1) return `${Math.floor(interval)}y ago`;
+    interval = seconds / 2592000;
+    if (interval > 1) return `${Math.floor(interval)}mo ago`;
+    interval = seconds / 86400;
+    if (interval > 1) return `${Math.floor(interval)}d ago`;
+    interval = seconds / 3600;
+    if (interval > 1) return `${Math.floor(interval)}h ago`;
+    interval = seconds / 60;
+    if (interval > 1) return `${Math.floor(interval)}m ago`;
+    return `${Math.floor(seconds)}s ago`;
   };
 
 
   return (
     <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4 bg-gray-100">
-      <Card className="w-full max-w-sm shadow-lg">
+      <Card className="w-full max-w-md shadow-lg">
         <CardHeader className="flex flex-col gap-4">
-          <div className="flex flex-row items-center justify-between">
+          <div className="flex flex-row items-start justify-between">
             <div className={cn(language === 'gu' && 'font-noto-gujarati')}>
               <CardTitle className="text-3xl font-bold tracking-tight">{t.title}</CardTitle>
               <CardDescription>{t.description}</CardDescription>
@@ -166,6 +234,19 @@ export default function Home() {
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                   <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="manual-name" className="text-right">
+                      {t.nameLabel}
+                    </Label>
+                    <Input
+                      id="manual-name"
+                      value={nameValue}
+                      onChange={(e) => setNameValue(e.target.value)}
+                      className="col-span-3"
+                      placeholder="e.g. John Doe"
+                      disabled={isMutating}
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="manual-value" className="text-right">
                       {t.valueLabel}
                     </Label>
@@ -175,16 +256,17 @@ export default function Home() {
                       value={inputValue}
                       onChange={(e) => setInputValue(e.target.value)}
                       className="col-span-3"
+                      placeholder="e.g. 1000"
                       disabled={isMutating}
                     />
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={handleManualAdd} disabled={isMutating || !inputValue}>
+                  <Button variant="outline" onClick={handleManualAdd} disabled={isMutating || !inputValue || !nameValue}>
                     {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
                     {t.addToCount}
                   </Button>
-                  <Button onClick={handleManualSet} disabled={isMutating || !inputValue}>
+                  <Button onClick={handleManualSet} disabled={isMutating || !inputValue || !nameValue}>
                     {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
                     {t.setCount}
                   </Button>
@@ -244,7 +326,33 @@ export default function Home() {
             </Button>
           </div>
         </CardContent>
+        {recentEntries.length > 0 && (
+          <CardFooter className="flex-col items-start gap-4">
+            <Separator />
+            <div className={cn("w-full space-y-2", language === 'gu' && 'font-noto-gujarati')}>
+                <h3 className="text-md font-medium flex items-center gap-2">
+                    <Users className="h-4 w-4 text-muted-foreground"/>
+                    {t.recentEntries}
+                </h3>
+                <ScrollArea className="h-40 w-full rounded-md border p-2">
+                    <div className="space-y-2">
+                        {recentEntries.map((entry) => (
+                            <div key={entry.id} className="text-sm flex justify-between items-center">
+                                <div>
+                                    <span className="font-semibold">{entry.name}</span>
+                                    <span className="text-muted-foreground"> {language === 'gu' ? '' : t.added} {numberFormatter.format(entry.value)}{language === 'gu' ? ' ' + t.added : ''}</span>
+                                </div>
+                                <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
+                            </div>
+                        ))}
+                    </div>
+                </ScrollArea>
+            </div>
+          </CardFooter>
+        )}
       </Card>
     </main>
   );
 }
+
+    
