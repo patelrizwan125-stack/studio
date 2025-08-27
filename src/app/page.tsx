@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useTransition } from "react";
@@ -248,5 +247,4 @@ export default function Home() {
       </Card>
     </main>
   );
-
-    
+}
