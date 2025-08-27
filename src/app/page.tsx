@@ -143,15 +143,8 @@ export default function Home() {
 
 
   return (
-    <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4">
-       <Image
-          src="https://picsum.photos/1920/1080"
-          alt="Madina Sharif"
-          fill
-          className="object-cover -z-10 brightness-50"
-          data-ai-hint="green dome"
-        />
-      <Card className="w-full max-w-sm shadow-lg bg-card/80 backdrop-blur-sm">
+    <main className="relative flex min-h-screen w-full flex-col items-center justify-center p-4 bg-gray-100">
+      <Card className="w-full max-w-sm shadow-lg">
         <CardHeader className="flex flex-col gap-4">
           <div className="flex flex-row items-center justify-between">
             <div className={cn(language === 'gu' && 'font-noto-gujarati')}>
