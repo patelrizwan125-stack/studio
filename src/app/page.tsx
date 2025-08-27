@@ -65,11 +65,12 @@ export default function Home() {
       if (typeof newCount === 'function') {
         await runTransaction(db, async (transaction) => {
           const docSnap = await transaction.get(docRef);
-          if (!docSnap.exists()) {
-            throw "Document does not exist!";
+          let prevCount = 0;
+          if (docSnap.exists()) {
+            prevCount = docSnap.data().value;
           }
-          const prevCount = docSnap.data().value;
-          transaction.update(docRef, { value: newCount(prevCount) });
+          const nextCount = newCount(prevCount);
+          transaction.set(docRef, { value: nextCount });
         });
       } else {
         await setDoc(docRef, { value: newCount });
