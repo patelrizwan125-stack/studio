@@ -28,6 +28,7 @@ import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 
 const COUNTER_ID = "global_counter";
+const TARGET_COUNT = 5100000;
 
 const translations = {
   en: {
@@ -42,6 +43,8 @@ const translations = {
     decrement: "Decrement",
     increment: "Increment",
     loading: "Loading...",
+    targetValue: "Target Value",
+    remaining: "Remaining",
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
@@ -55,6 +58,8 @@ const translations = {
     decrement: "ઘટાડો",
     increment: "વધારો",
     loading: "લોડ કરી રહ્યું છે...",
+    targetValue: "લક્ષ્ય મૂલ્ય",
+    remaining: "બાકી",
   },
 };
 
@@ -69,6 +74,9 @@ export default function Home() {
 
   const t = translations[language];
   const isMutating = isUpdating || isPending;
+  const remainingCount = count !== null ? Math.max(0, TARGET_COUNT - count) : null;
+  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu' : 'en-US', { numberingSystem: language === 'gu' ? 'gujr' : undefined });
+
 
   useEffect(() => {
     const docRef = doc(db, "counters", COUNTER_ID);
@@ -190,18 +198,30 @@ export default function Home() {
           </div>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-8">
-          <div className="relative h-40 w-40 flex items-center justify-center">
+          <div className="relative w-full flex items-center justify-center">
             {count === null ? (
               <LoaderCircle className="h-16 w-16 animate-spin text-primary" />
             ) : (
               <span
                 key={key}
-                className="text-8xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
+                className="text-7xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
               >
-                {new Intl.NumberFormat(language === 'gu' ? 'gu' : 'en-US', language === 'gu' ? { numberingSystem: 'gujr' } : undefined).format(count)}
+                {numberFormatter.format(count)}
               </span>
             )}
           </div>
+
+          <div className={cn("grid grid-cols-2 gap-4 w-full text-center", language === 'gu' && 'font-noto-gujarati')}>
+            <div>
+              <p className="text-sm text-muted-foreground">{t.targetValue}</p>
+              <p className="text-2xl font-bold">{numberFormatter.format(TARGET_COUNT)}</p>
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">{t.remaining}</p>
+              <p className="text-2xl font-bold">{remainingCount !== null ? numberFormatter.format(remainingCount) : '...'}</p>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-4 w-full">
             <Button
               variant="outline"
