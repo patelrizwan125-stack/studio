@@ -198,7 +198,7 @@ export default function Home() {
                 key={key}
                 className="text-8xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
               >
-                {new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US').format(count)}
+                {new Intl.NumberFormat(language === 'gu' ? 'gu' : 'en-US', language === 'gu' ? { numberingSystem: 'gujr' } : undefined).format(count)}
               </span>
             )}
           </div>
