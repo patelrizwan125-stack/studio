@@ -36,9 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut } from "lucide-react";
 import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc } from "firebase/firestore";
-import type { User } from "firebase/auth";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
-import { db, app } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
@@ -49,6 +47,8 @@ import { Toaster } from "@/components/ui/toaster";
 
 const COUNTER_ID = "global_counter";
 const TARGET_COUNT = 5100000;
+const ADMIN_USERNAME = "Haldarva";
+const ADMIN_PASSWORD = "Haldarva@123";
 
 interface ManualEntry {
   id: string;
@@ -87,11 +87,13 @@ const translations = {
     revertError: "Failed to revert entry.",
     errorTitle: "Connection Error",
     errorDescription: "Could not connect to the database. Please check Firestore security rules and internet connection.",
-    signIn: "Sign In with Google",
-    signOut: "Sign Out",
-    signedInAs: "Signed in as",
-    authError: "Authentication failed. Please try again.",
-    authRequired: "You must be signed in to make changes.",
+    adminLogin: "Admin Login",
+    logout: "Logout",
+    usernameLabel: "Username",
+    passwordLabel: "Password",
+    login: "Login",
+    loginError: "Invalid username or password.",
+    authRequired: "You must be logged in to make changes.",
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
@@ -119,11 +121,13 @@ const translations = {
     revertError: "એન્ટ્રી પૂર્વવત્ કરવામાં નિષ્ફળ.",
     errorTitle: "કનેક્શન ભૂલ",
     errorDescription: "ડેટાબેઝ સાથે કનેક્ટ થઈ શક્યું નથી. કૃપા કરીને ફાયરસ્ટોર સુરક્ષા નિયમો અને ઇન્ટરનેટ કનેક્શન તપાસો.",
-    signIn: "Google વડે સાઇન ઇન કરો",
-    signOut: "સાઇન આઉટ",
-    signedInAs: "તરીકે સાઇન ઇન કર્યું",
-    authError: "પ્રમાણીકરણ નિષ્ફળ થયું. કૃપા કરીને ફરી પ્રયાસ કરો.",
-    authRequired: "ફેરફારો કરવા માટે તમારે સાઇન ઇન કરવું આવશ્યક છે.",
+    adminLogin: "એડમિન લોગિન",
+    logout: "લોગઆઉટ",
+    usernameLabel: "વપરાશકર્તા નામ",
+    passwordLabel: "પાસવર્ડ",
+    login: "લોગિન",
+    loginError: "અમાન્ય વપરાશકર્તા નામ અથવા પાસવર્ડ.",
+    authRequired: "ફેરફારો કરવા માટે તમારે લોગ ઇન કરવું આવશ્યક છે.",
   },
 };
 
@@ -132,50 +136,34 @@ export default function Home() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [key, setKey] = useState(0);
   const [inputValue, setInputValue] = useState("");
-  const [nameValue, setNameValue] = useState("");
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [nameValue, setNameValue] = useState("Admin");
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [language, setLanguage] = useState<"en" | "gu">("en");
   const [recentEntries, setRecentEntries] = useState<ManualEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const { toast } = useToast();
   
-  const auth = getAuth(app);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        setNameValue(currentUser.displayName || "");
-      }
-    });
-    return () => unsubscribe();
-  }, [auth]);
-
-  const handleSignIn = async () => {
-    const provider = new GoogleAuthProvider();
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (error) {
-      console.error("Authentication failed:", error);
-      toast({ title: t.authError, variant: "destructive" });
-    }
-  };
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-    } catch (error) {
-      console.error("Sign out failed:", error);
-    }
-  };
-
-
   const t = translations[language];
-  const isMutating = isUpdating || isPending;
-  const remainingCount = count !== null ? Math.max(0, TARGET_COUNT - count) : null;
-  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US');
+
+  const handleLogin = () => {
+    if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+      setIsLoggedIn(true);
+      setIsLoginOpen(false);
+      setUsername("");
+      setPassword("");
+    } else {
+      toast({ title: t.loginError, variant: "destructive" });
+    }
+  };
+
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+  };
 
   useEffect(() => {
     const docRef = doc(db, "counters", COUNTER_ID);
@@ -189,14 +177,10 @@ export default function Home() {
             setKey(prev => prev + 1);
           });
         } else {
-           if (user) {
-             setDoc(docRef, { value: 0 }).catch(e => {
-                console.error("Failed to initialize counter:", e);
-                setError(t.errorDescription);
-             });
-           } else {
-             setCount(0);
-           }
+           setDoc(docRef, { value: 0 }).catch(e => {
+              console.error("Failed to initialize counter:", e);
+              setError(t.errorDescription);
+           });
         }
       },
       (err) => {
@@ -206,7 +190,7 @@ export default function Home() {
       }
     );
     return () => unsubscribe();
-  }, [t.errorDescription, user]);
+  }, [t.errorDescription]);
 
   useEffect(() => {
     const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
@@ -221,16 +205,15 @@ export default function Home() {
       },
       (err) => {
         console.error("Error listening to manual entries:", err);
-        setError(t.errorDescription);
         setRecentEntries([]);
       }
     );
     return () => unsubscribe();
-  }, [t.errorDescription]);
+  }, []);
 
   const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number}) => {
-    if (isMutating || !user) {
-        if (!user) {
+    if (isUpdating || isPending || !isLoggedIn) {
+        if (!isLoggedIn) {
             toast({ title: t.authRequired, variant: "destructive"});
         }
         return;
@@ -253,16 +236,15 @@ export default function Home() {
         await addDoc(entriesRef, { ...entry, timestamp: serverTimestamp() });
       }
 
-    } catch (error) {
-      console.error("Failed to update count:", error);
-      setError(t.errorDescription);
+    } catch (e) {
+      console.error("Failed to update count:", e);
+      toast({ title: t.errorDescription, variant: "destructive" });
     } finally {
       setIsUpdating(false);
       setInputValue("");
-      // Keep nameValue as is
-      setIsDialogOpen(false);
+      setIsSettingsOpen(false);
     }
-  }, [isMutating, user, t.errorDescription, t.authRequired, toast]);
+  }, [isUpdating, isPending, isLoggedIn, t.authRequired, t.errorDescription, toast]);
 
   const handleIncrement = () => {
     updateCountInDb(prev => prev + 1);
@@ -275,7 +257,7 @@ export default function Home() {
 
   const handleManualAdd = () => {
     const valueToAdd = parseInt(inputValue, 10);
-    const name = nameValue.trim() || user?.displayName || "Anonymous";
+    const name = nameValue.trim() || "Admin";
     if (!isNaN(valueToAdd)) {
       updateCountInDb(prev => prev + valueToAdd, { name, value: valueToAdd });
     }
@@ -283,15 +265,15 @@ export default function Home() {
 
   const handleManualSet = () => {
     const valueToSet = parseInt(inputValue, 10);
-    const name = nameValue.trim() || user?.displayName || "Anonymous";
+    const name = nameValue.trim() || "Admin";
     if (!isNaN(valueToSet)) {
       updateCountInDb(valueToSet, { name, value: valueToSet });
     }
   };
 
   const handleRevertEntry = async (entry: ManualEntry) => {
-    if (isMutating || !user) {
-        if (!user) {
+    if (isUpdating || isPending || !isLoggedIn) {
+        if (!isLoggedIn) {
             toast({ title: t.authRequired, variant: "destructive"});
         }
         return;
@@ -338,7 +320,10 @@ export default function Home() {
     if (interval > 1) return `${Math.floor(interval)}m ago`;
     return `${Math.floor(seconds)}s ago`;
   };
-
+  
+  const isMutating = isUpdating || isPending;
+  const remainingCount = count !== null ? Math.max(0, TARGET_COUNT - count) : null;
+  const numberFormatter = new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US');
 
   return (
     <>
@@ -351,8 +336,8 @@ export default function Home() {
               <CardTitle className="text-3xl font-bold tracking-tight">{t.title}</CardTitle>
               <CardDescription>{t.description}</CardDescription>
             </div>
-            {user && (
-            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            {isLoggedIn && (
+            <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
               <DialogTrigger asChild>
                 <Button variant="ghost" size="icon">
                   <Settings className="h-6 w-6" />
@@ -376,7 +361,7 @@ export default function Home() {
                       value={nameValue}
                       onChange={(e) => setNameValue(e.target.value)}
                       className="col-span-3"
-                      placeholder={user.displayName || "e.g. John Doe"}
+                      placeholder="e.g. Admin"
                       disabled={isMutating}
                     />
                   </div>
@@ -413,20 +398,49 @@ export default function Home() {
             <Button variant={language === 'en' ? 'default' : 'outline'} onClick={() => setLanguage('en')}>English</Button>
             <Button variant={language === 'gu' ? 'default' : 'outline'} onClick={() => setLanguage('gu')} className="font-noto-gujarati">ગુજરાતી</Button>
              <div className="flex-grow" />
-             {user ? (
-                <div className="flex items-center gap-2 text-sm">
-                    <img src={user.photoURL!} alt={user.displayName!} className="h-6 w-6 rounded-full" />
-                    <span className="text-muted-foreground hidden sm:inline">{t.signedInAs} {user.displayName}</span>
-                    <Button variant="outline" size="sm" onClick={handleSignOut}>
-                        <LogOut className="h-4 w-4" />
-                        <span className="sr-only sm:not-sr-only sm:ml-2">{t.signOut}</span>
-                    </Button>
-                </div>
-                ) : (
-                <Button variant="outline" size="sm" onClick={handleSignIn}>
-                    <LogIn className="h-4 w-4" />
-                    <span className="ml-2">{t.signIn}</span>
+             {isLoggedIn ? (
+                <Button variant="outline" size="sm" onClick={handleLogout}>
+                    <LogOut className="h-4 w-4" />
+                    <span className="ml-2">{t.logout}</span>
                 </Button>
+                ) : (
+                <Dialog open={isLoginOpen} onOpenChange={setIsLoginOpen}>
+                    <DialogTrigger asChild>
+                        <Button variant="outline" size="sm">
+                            <LogIn className="h-4 w-4" />
+                            <span className="ml-2">{t.adminLogin}</span>
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent className={cn("sm:max-w-[425px]", language === 'gu' && 'font-noto-gujarati')}>
+                        <DialogHeader>
+                            <DialogTitle>{t.adminLogin}</DialogTitle>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-4">
+                            <div className="grid grid-cols-4 items-center gap-4">
+                                <Label htmlFor="username">{t.usernameLabel}</Label>
+                                <Input
+                                    id="username"
+                                    value={username}
+                                    onChange={(e) => setUsername(e.target.value)}
+                                    className="col-span-3"
+                                />
+                            </div>
+                            <div className="grid grid-cols-4 items-center gap-4">
+                                <Label htmlFor="password">{t.passwordLabel}</Label>
+                                <Input
+                                    id="password"
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    className="col-span-3"
+                                />
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button onClick={handleLogin}>{t.login}</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             )}
           </div>
            {error && (
@@ -467,7 +481,7 @@ export default function Home() {
               size="lg"
               className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
               onClick={handleDecrement}
-              disabled={isMutating || count === null || count <= 0 || !!error || !user}
+              disabled={isMutating || count === null || count <= 0 || !!error || !isLoggedIn}
             >
               <span className="sr-only">{t.decrement}</span>
               {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
@@ -476,7 +490,7 @@ export default function Home() {
               size="lg"
               className="py-8 text-3xl rounded-full h-24 w-24 mx-auto"
               onClick={handleIncrement}
-              disabled={isMutating || count === null || !!error || !user}
+              disabled={isMutating || count === null || !!error || !isLoggedIn}
             >
               <span className="sr-only">{t.increment}</span>
               {isUpdating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
@@ -501,7 +515,7 @@ export default function Home() {
                                 </div>
                                 <div className="flex items-center gap-2">
                                 <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
-                                {user && (
+                                {isLoggedIn && (
                                 <AlertDialog>
                                     <AlertDialogTrigger asChild>
                                         <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isMutating}>
@@ -535,5 +549,3 @@ export default function Home() {
     </>
   );
 }
-
-    
