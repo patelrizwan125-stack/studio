@@ -23,10 +23,40 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Minus, Plus, Settings, LoaderCircle } from "lucide-react";
-import { doc, onSnapshot, setDoc, getDoc, runTransaction } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, runTransaction } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { cn } from "@/lib/utils";
 
 const COUNTER_ID = "global_counter";
+
+const translations = {
+  en: {
+    title: "Cloud Counter",
+    description: "The count is synced in real-time.",
+    settings: "Settings",
+    manualEntry: "Manual Entry",
+    manualEntryDescription: "Add a value to the current count or set it to a new value.",
+    valueLabel: "Value",
+    addToCount: "Add to Count",
+    setCount: "Set Count",
+    decrement: "Decrement",
+    increment: "Increment",
+    loading: "Loading...",
+  },
+  gu: {
+    title: "ક્લાઉડ કાઉન્ટર",
+    description: "ગણતરી રીઅલ-ટાઇમમાં સિંક થાય છે.",
+    settings: "સેટિંગ્સ",
+    manualEntry: "મેન્યુઅલ એન્ટ્રી",
+    manualEntryDescription: "વર્તમાન ગણતરીમાં મૂલ્ય ઉમેરો અથવા તેને નવા મૂલ્ય પર સેટ કરો.",
+    valueLabel: "મૂલ્ય",
+    addToCount: "ગણતરીમાં ઉમેરો",
+    setCount: "ગણતરી સેટ કરો",
+    decrement: "ઘટાડો",
+    increment: "વધારો",
+    loading: "લોડ કરી રહ્યું છે...",
+  },
+};
 
 export default function Home() {
   const [count, setCount] = useState<number | null>(null);
@@ -35,7 +65,9 @@ export default function Home() {
   const [inputValue, setInputValue] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [language, setLanguage] = useState<"en" | "gu">("en");
 
+  const t = translations[language];
   const isMutating = isUpdating || isPending;
 
   useEffect(() => {
@@ -48,12 +80,9 @@ export default function Home() {
           setKey(prev => prev + 1);
         });
       } else {
-        // If the document doesn't exist, create it.
         setDoc(docRef, { value: 0 });
       }
     });
-
-    // Cleanup subscription on unmount
     return () => unsubscribe();
   }, []);
 
@@ -62,26 +91,21 @@ export default function Home() {
     setIsUpdating(true);
     const docRef = doc(db, "counters", COUNTER_ID);
     try {
-      if (typeof newCount === 'function') {
-        await runTransaction(db, async (transaction) => {
-          const docSnap = await transaction.get(docRef);
-          let prevCount = 0;
-          if (docSnap.exists()) {
-            prevCount = docSnap.data().value;
-          }
-          const nextCount = newCount(prevCount);
-          transaction.set(docRef, { value: nextCount });
-        });
-      } else {
-        await setDoc(docRef, { value: newCount });
-      }
+      await runTransaction(db, async (transaction) => {
+        const docSnap = await transaction.get(docRef);
+        let prevCount = 0;
+        if (docSnap.exists()) {
+          prevCount = docSnap.data().value;
+        }
+        const nextCount = typeof newCount === 'function' ? newCount(prevCount) : newCount;
+        transaction.set(docRef, { value: nextCount });
+      });
     } catch (error) {
       console.error("Failed to update count:", error);
     } finally {
       setIsUpdating(false);
     }
   }, [isMutating]);
-  
 
   const handleIncrement = () => {
     updateCountInDb(prev => prev + 1);
@@ -112,52 +136,58 @@ export default function Home() {
   return (
     <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4">
       <Card className="w-full max-w-sm shadow-lg">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div className="text-center">
-            <CardTitle className="text-3xl font-bold tracking-tight">Cloud Counter</CardTitle>
-            <CardDescription>The count is synced in real-time.</CardDescription>
-          </div>
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <Settings className="h-6 w-6" />
-                <span className="sr-only">Settings</span>
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>Manual Entry</DialogTitle>
-                <DialogDescription>
-                  Add a value to the current count or set it to a new value.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="manual-value" className="text-right">
-                    Value
-                  </Label>
-                  <Input
-                    id="manual-value"
-                    type="number"
-                    value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
-                    className="col-span-3"
-                    disabled={isMutating}
-                  />
+        <CardHeader className="flex flex-col gap-4">
+          <div className="flex flex-row items-center justify-between">
+            <div className={cn(language === 'gu' && 'font-noto-gujarati')}>
+              <CardTitle className="text-3xl font-bold tracking-tight">{t.title}</CardTitle>
+              <CardDescription>{t.description}</CardDescription>
+            </div>
+            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="icon">
+                  <Settings className="h-6 w-6" />
+                  <span className="sr-only">{t.settings}</span>
+                </Button>
+              </DialogTrigger>
+              <DialogContent className={cn("sm:max-w-[425px]", language === 'gu' && 'font-noto-gujarati')}>
+                <DialogHeader>
+                  <DialogTitle>{t.manualEntry}</DialogTitle>
+                  <DialogDescription>
+                    {t.manualEntryDescription}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="manual-value" className="text-right">
+                      {t.valueLabel}
+                    </Label>
+                    <Input
+                      id="manual-value"
+                      type="number"
+                      value={inputValue}
+                      onChange={(e) => setInputValue(e.target.value)}
+                      className="col-span-3"
+                      disabled={isMutating}
+                    />
+                  </div>
                 </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={handleManualAdd} disabled={isMutating || !inputValue}>
-                  {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  Add to Count
-                </Button>
-                <Button onClick={handleManualSet} disabled={isMutating || !inputValue}>
-                  {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  Set Count
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                <DialogFooter>
+                  <Button variant="outline" onClick={handleManualAdd} disabled={isMutating || !inputValue}>
+                    {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {t.addToCount}
+                  </Button>
+                  <Button onClick={handleManualSet} disabled={isMutating || !inputValue}>
+                    {isMutating ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {t.setCount}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+          <div className="flex gap-2">
+            <Button variant={language === 'en' ? 'solid' : 'outline'} onClick={() => setLanguage('en')}>English</Button>
+            <Button variant={language === 'gu' ? 'solid' : 'outline'} onClick={() => setLanguage('gu')} className="font-noto-gujarati">ગુજરાતી</Button>
+          </div>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-8">
           <div className="relative h-40 w-40 flex items-center justify-center">
@@ -168,7 +198,7 @@ export default function Home() {
                 key={key}
                 className="text-8xl font-bold tracking-tighter text-primary animate-in fade-in zoom-in-75 duration-300"
               >
-                {new Intl.NumberFormat().format(count)}
+                {new Intl.NumberFormat(language === 'gu' ? 'gu-IN' : 'en-US').format(count)}
               </span>
             )}
           </div>
@@ -180,7 +210,7 @@ export default function Home() {
               onClick={handleDecrement}
               disabled={isMutating || count === null || count <= 0}
             >
-              <span className="sr-only">Decrement</span>
+              <span className="sr-only">{t.decrement}</span>
               {isMutating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Minus className="h-10 w-10" />}
             </Button>
             <Button
@@ -189,7 +219,7 @@ export default function Home() {
               onClick={handleIncrement}
               disabled={isMutating || count === null}
             >
-              <span className="sr-only">Increment</span>
+              <span className="sr-only">{t.increment}</span>
               {isMutating && count !== null ? <LoaderCircle className="h-10 w-10 animate-spin" /> : <Plus className="h-10 w-10" />}
             </Button>
           </div>
