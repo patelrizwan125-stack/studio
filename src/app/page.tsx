@@ -72,7 +72,7 @@ const translations = {
     manualEntry: "Manual Entry",
     manualEntryDescription: "Add a new value to the current count.",
     setCountTitle: "Set Total Count",
-    setCountDescription: "Set the counter to a specific value. This will not be logged in 'Last Updates'.",
+    setCountDescription: "'Last Updates' में लॉग किए बिना काउंटर को एक विशिष्ट मान पर सेट करें।",
     valueLabel: "Value",
     nameLabel: "Name",
     dateLabel: "Date",
@@ -101,6 +101,7 @@ const translations = {
     login: "Login",
     loginError: "Invalid username or password.",
     authRequired: "You must be logged in to make changes.",
+    total: "Total",
   },
   gu: {
     title: "મિશન 51 લાખ દુરૂદ શરીફ",
@@ -139,6 +140,7 @@ const translations = {
     login: "લોગિન",
     loginError: "અમાન્ય વપરાશકર્તા નામ અથવા પાસવર્ડ.",
     authRequired: "ફેરફારો કરવા માટે તમારે લોગ ઇન કરવું આવશ્યક છે.",
+    total: "કુલ",
   },
 };
 
@@ -208,7 +210,7 @@ export default function Home() {
 
   useEffect(() => {
     const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
-    const q = query(entriesRef, orderBy("timestamp", "desc"), limit(20));
+    const q = query(entriesRef, orderBy("timestamp", "desc"), limit(100)); // Fetch more entries
     const unsubscribe = onSnapshot(q,
       (querySnapshot) => {
         const entries: ManualEntry[] = [];
@@ -226,10 +228,11 @@ export default function Home() {
   }, []);
 
   const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number, date: Date}) => {
-    if (isUpdating || isPending || !isLoggedIn) {
-        if (!isLoggedIn) {
-            toast({ title: t.authRequired, variant: "destructive"});
-        }
+    if (isUpdating || isPending) {
+        return;
+    }
+    if (!isLoggedIn) {
+        toast({ title: t.authRequired, variant: "destructive"});
         return;
     }
     setIsUpdating(true);
@@ -288,10 +291,9 @@ export default function Home() {
   };
 
   const handleRevertEntry = async (entry: ManualEntry) => {
-    if (isUpdating || isPending || !isLoggedIn) {
-        if (!isLoggedIn) {
-            toast({ title: t.authRequired, variant: "destructive"});
-        }
+    if (isUpdating || isPending) return;
+    if (!isLoggedIn) {
+        toast({ title: t.authRequired, variant: "destructive"});
         return;
     };
     setIsUpdating(true);
@@ -570,16 +572,21 @@ export default function Home() {
                     <Users className="h-4 w-4 text-muted-foreground"/>
                     {t.recentEntries}
                 </h3>
-                <ScrollArea className="h-96 w-full rounded-md border p-2">
+                <ScrollArea className="h-[24rem] w-full rounded-md border p-2">
                     <div className="space-y-4">
-                        {Object.entries(groupedEntries).map(([date, entries]) => (
+                        {Object.entries(groupedEntries).map(([date, entries]) => {
+                           const dailyTotal = entries.reduce((sum, entry) => sum + entry.value, 0);
+                           return (
                             <div key={date}>
-                                <div className="text-sm font-semibold text-muted-foreground pb-2 px-1">{date}</div>
+                                <div className="text-sm font-semibold text-muted-foreground pb-2 px-1 flex justify-between items-center">
+                                  <span>{date}</span>
+                                  <span className="font-bold">{t.total}: {numberFormatter.format(dailyTotal)}</span>
+                                </div>
                                 <div className="space-y-1">
                                     {entries.map((entry) => (
                                         <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md hover:bg-gray-100">
                                             <div className="flex items-center gap-2">
-                                                <span className="font-semibold w-20 text-right">{numberFormatter.format(entry.value)}</span>
+                                                <span className="font-semibold w-24 text-right">{numberFormatter.format(entry.value)}</span>
                                                 <span className="text-muted-foreground">{entry.name}</span>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -610,7 +617,8 @@ export default function Home() {
                                     ))}
                                 </div>
                             </div>
-                        ))}
+                           )
+                        })}
                     </div>
                 </ScrollArea>
             </div>
