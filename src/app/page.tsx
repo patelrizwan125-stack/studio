@@ -32,9 +32,14 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
   } from "@/components/ui/alert-dialog"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut, Edit, CalendarIcon } from "lucide-react";
+import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut, Edit, CalendarIcon, ChevronDown } from "lucide-react";
 import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
@@ -161,6 +166,7 @@ export default function Home() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [openCollapsibles, setOpenCollapsibles] = useState<Record<string, boolean>>({});
   const { toast } = useToast();
   
   const t = translations[language];
@@ -215,7 +221,11 @@ export default function Home() {
       (querySnapshot) => {
         const entries: ManualEntry[] = [];
         querySnapshot.forEach((doc) => {
-          entries.push({ id: doc.id, ...doc.data() } as ManualEntry);
+          const data = doc.data();
+          // Filter out simple increments
+          if(data.value !== 1 || data.name !== 'Increment') {
+             entries.push({ id: doc.id, ...data } as ManualEntry);
+          }
         });
         setRecentEntries(entries);
       },
@@ -227,7 +237,7 @@ export default function Home() {
     return () => unsubscribe();
   }, []);
 
-  const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number, date: Date}) => {
+  const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number, date?: Date}) => {
     if (isUpdating || isPending) {
         return;
     }
@@ -251,7 +261,8 @@ export default function Home() {
       if (entry) {
         const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
         const { date, ...restOfEntry } = entry;
-        await addDoc(entriesRef, { ...restOfEntry, timestamp: Timestamp.fromDate(date) });
+        const timestamp = date ? Timestamp.fromDate(date) : serverTimestamp();
+        await addDoc(entriesRef, { ...restOfEntry, timestamp });
       }
 
     } catch (e) {
@@ -266,7 +277,7 @@ export default function Home() {
   }, [isUpdating, isPending, isLoggedIn, t.authRequired, t.errorDescription, toast]);
 
   const handleIncrement = () => {
-    updateCountInDb(prev => prev + 1);
+    updateCountInDb(prev => prev + 1, { name: 'Increment', value: 1 });
   };
 
   const handleDecrement = () => {
@@ -340,7 +351,7 @@ export default function Home() {
   };
 
   const groupEntriesByDate = (entries: ManualEntry[]) => {
-    return entries.reduce((acc, entry) => {
+    const grouped = entries.reduce((acc, entry) => {
       if (!entry.timestamp) return acc;
       const date = new Date(entry.timestamp.seconds * 1000).toLocaleDateString(language === 'gu' ? 'gu-IN' : 'en-CA', {
         year: 'numeric',
@@ -353,6 +364,20 @@ export default function Home() {
       acc[date].push(entry);
       return acc;
     }, {} as Record<string, ManualEntry[]>);
+
+    // Initialize collapsibles state
+    const initialOpenState: Record<string, boolean> = {};
+    Object.keys(grouped).forEach(date => {
+        initialOpenState[date] = openCollapsibles[date] ?? true; // Default to open
+    });
+    // Check if we need to update the state
+    if (Object.keys(initialOpenState).length !== Object.keys(openCollapsibles).length || 
+        Object.keys(initialOpenState).some(key => initialOpenState[key] !== openCollapsibles[key])) {
+      // Use a timeout to avoid being in the middle of a render
+      setTimeout(() => setOpenCollapsibles(initialOpenState), 0);
+    }
+
+    return grouped;
   };
   
   const isMutating = isUpdating || isPending;
@@ -577,46 +602,58 @@ export default function Home() {
                         {Object.entries(groupedEntries).map(([date, entries]) => {
                            const dailyTotal = entries.reduce((sum, entry) => sum + entry.value, 0);
                            return (
-                            <div key={date}>
-                                <div className="text-sm font-semibold text-muted-foreground pb-2 px-1 flex justify-between items-center">
-                                  <span>{date}</span>
-                                  <span className="font-bold">{t.total}: {numberFormatter.format(dailyTotal)}</span>
-                                </div>
-                                <div className="space-y-1">
-                                    {entries.map((entry) => (
-                                        <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md hover:bg-gray-100">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-semibold w-24 text-right">{numberFormatter.format(entry.value)}</span>
-                                                <span className="text-muted-foreground">{entry.name}</span>
+                            <Collapsible
+                                key={date}
+                                open={openCollapsibles[date]}
+                                onOpenChange={(isOpen) => setOpenCollapsibles(prev => ({ ...prev, [date]: isOpen }))}
+                                className="space-y-2"
+                            >
+                                <CollapsibleTrigger className="w-full">
+                                    <div className="text-sm font-semibold text-muted-foreground p-2 flex justify-between items-center rounded-md hover:bg-gray-100 w-full">
+                                      <div className="flex items-center gap-2">
+                                        <ChevronDown className={cn("h-4 w-4 transition-transform", openCollapsibles[date] && "rotate-180")} />
+                                        <span>{date}</span>
+                                      </div>
+                                      <span className="font-bold">{t.total}: {numberFormatter.format(dailyTotal)}</span>
+                                    </div>
+                                </CollapsibleTrigger>
+                                <CollapsibleContent>
+                                    <div className="space-y-1 pl-6">
+                                        {entries.map((entry) => (
+                                            <div key={entry.id} className="text-sm flex justify-between items-center p-1 rounded-md">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-semibold w-24 text-right">{numberFormatter.format(entry.value)}</span>
+                                                    <span className="text-muted-foreground">{entry.name}</span>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
+                                                {isLoggedIn && (
+                                                <AlertDialog>
+                                                    <AlertDialogTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isMutating}>
+                                                            <Undo2 className="h-4 w-4 text-destructive" />
+                                                        </Button>
+                                                    </AlertDialogTrigger>
+                                                    <AlertDialogContent className={cn(language === 'gu' && 'font-noto-gujarati')}>
+                                                        <AlertDialogHeader>
+                                                        <AlertDialogTitle>{t.revertConfirmTitle}</AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                            {t.revertConfirmDescription.replace('{value}', numberFormatter.format(entry.value))}
+                                                        </AlertDialogDescription>
+                                                        </AlertDialogHeader>
+                                                        <AlertDialogFooter>
+                                                        <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleRevertEntry(entry)} className="bg-destructive hover:bg-destructive/90">{t.continue}</AlertDialogAction>
+                                                        </AlertDialogFooter>
+                                                    </AlertDialogContent>
+                                                </AlertDialog>
+                                                )}
+                                                </div>
                                             </div>
-                                            <div className="flex items-center gap-2">
-                                            <span className="text-xs text-muted-foreground">{formatTimeAgo(entry.timestamp)}</span>
-                                            {isLoggedIn && (
-                                            <AlertDialog>
-                                                <AlertDialogTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isMutating}>
-                                                        <Undo2 className="h-4 w-4 text-destructive" />
-                                                    </Button>
-                                                </AlertDialogTrigger>
-                                                <AlertDialogContent className={cn(language === 'gu' && 'font-noto-gujarati')}>
-                                                    <AlertDialogHeader>
-                                                    <AlertDialogTitle>{t.revertConfirmTitle}</AlertDialogTitle>
-                                                    <AlertDialogDescription>
-                                                        {t.revertConfirmDescription.replace('{value}', numberFormatter.format(entry.value))}
-                                                    </AlertDialogDescription>
-                                                    </AlertDialogHeader>
-                                                    <AlertDialogFooter>
-                                                    <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-                                                    <AlertDialogAction onClick={() => handleRevertEntry(entry)} className="bg-destructive hover:bg-destructive/90">{t.continue}</AlertDialogAction>
-                                                    </AlertDialogFooter>
-                                                </AlertDialogContent>
-                                            </AlertDialog>
-                                            )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
+                                        ))}
+                                    </div>
+                                </CollapsibleContent>
+                            </Collapsible>
                            )
                         })}
                     </div>
@@ -629,5 +666,3 @@ export default function Home() {
     </>
   );
 }
-
-    
