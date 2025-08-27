@@ -72,11 +72,12 @@ export default function Home() {
   }, []);
 
   const updateCountInDb = async (newCount: number, showToast: boolean = true) => {
+    if (isUpdating) return;
     setIsUpdating(true);
     try {
       const docRef = doc(db, "counters", COUNTER_ID);
       await setDoc(docRef, { value: newCount });
-      setCount(newCount); // Optimistically update UI
+      // The onSnapshot listener will update the count state, so we don't need to call setCount here.
       if (showToast) {
         toast({
             title: t.updateSuccess,
@@ -84,7 +85,9 @@ export default function Home() {
         });
       }
       setManualCount("");
-      setIsSettingsOpen(false); // Close dialog on success
+      if (showToast) {
+        setIsSettingsOpen(false); // Close dialog only on manual updates
+      }
     } catch (error) {
       console.error("Error updating document: ", error);
       if (showToast) {
@@ -100,14 +103,14 @@ export default function Home() {
   };
 
 
-  const handleIncrement = async () => {
-    await updateCountInDb(count + 1, false);
+  const handleIncrement = () => {
+    updateCountInDb(count + 1, false);
     setKey(prev => prev + 1);
   };
 
-  const handleDecrement = async () => {
+  const handleDecrement = () => {
     if (count <= 0) return;
-    await updateCountInDb(count - 1, false);
+    updateCountInDb(count - 1, false);
     setKey(prev => prev + 1);
   };
   
