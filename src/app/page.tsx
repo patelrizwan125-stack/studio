@@ -34,8 +34,8 @@ import {
   } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut, Edit } from "lucide-react";
-import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc } from "firebase/firestore";
+import { Minus, Plus, Settings, LoaderCircle, Users, AlertCircle, Undo2, LogIn, LogOut, Edit, CalendarIcon } from "lucide-react";
+import { doc, onSnapshot, setDoc, runTransaction, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -43,6 +43,9 @@ import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { format } from "date-fns";
 
 
 const COUNTER_ID = "global_counter";
@@ -72,6 +75,7 @@ const translations = {
     setCountDescription: "Set the counter to a specific value. This will not be logged in 'Last Updates'.",
     valueLabel: "Value",
     nameLabel: "Name",
+    dateLabel: "Date",
     addToCount: "Add to Count",
     setCount: "Set Count",
     decrement: "Decrement",
@@ -109,6 +113,7 @@ const translations = {
     setCountDescription: "'છેલ્લા અપડેટ્સ'માં લૉગ કર્યા વિના કાઉન્ટરને ચોક્કસ મૂલ્ય પર સેટ કરો.",
     valueLabel: "મૂલ્ય",
     nameLabel: "નામ",
+    dateLabel: "તારીખ",
     addToCount: "ગણતરીમાં ઉમેરો",
     setCount: "ગણતરી સેટ કરો",
     decrement: "ઘટાડો",
@@ -143,6 +148,7 @@ export default function Home() {
   const [key, setKey] = useState(0);
   const [inputValue, setInputValue] = useState("");
   const [nameValue, setNameValue] = useState("Admin");
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [isAddEntryOpen, setIsAddEntryOpen] = useState(false);
   const [isSetCountOpen, setIsSetCountOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
@@ -218,7 +224,7 @@ export default function Home() {
     return () => unsubscribe();
   }, []);
 
-  const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number}) => {
+  const updateCountInDb = useCallback(async (newCount: number | ((prev: number) => number), entry?: {name: string, value: number, date: Date}) => {
     if (isUpdating || isPending || !isLoggedIn) {
         if (!isLoggedIn) {
             toast({ title: t.authRequired, variant: "destructive"});
@@ -240,7 +246,8 @@ export default function Home() {
 
       if (entry) {
         const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
-        await addDoc(entriesRef, { ...entry, timestamp: serverTimestamp() });
+        const { date, ...restOfEntry } = entry;
+        await addDoc(entriesRef, { ...restOfEntry, timestamp: Timestamp.fromDate(date) });
       }
 
     } catch (e) {
@@ -255,19 +262,20 @@ export default function Home() {
   }, [isUpdating, isPending, isLoggedIn, t.authRequired, t.errorDescription, toast]);
 
   const handleIncrement = () => {
-    updateCountInDb(prev => prev + 1);
+    updateCountInDb(prev => prev + 1, { name: 'Increment', value: 1, date: new Date() });
   };
 
   const handleDecrement = () => {
     if ((count ?? 0) <= 0) return;
-    updateCountInDb(prev => prev - 1);
+    updateCountInDb(prev => prev - 1, { name: 'Decrement', value: -1, date: new Date() });
   };
 
   const handleManualAdd = () => {
     const valueToAdd = parseInt(inputValue, 10);
     const name = nameValue.trim() || "Admin";
+    const date = selectedDate || new Date();
     if (!isNaN(valueToAdd)) {
-      updateCountInDb(prev => prev + valueToAdd, { name, value: valueToAdd });
+      updateCountInDb(prev => prev + valueToAdd, { name, value: valueToAdd, date });
     }
   };
 
@@ -387,6 +395,31 @@ export default function Home() {
                       <div className="grid grid-cols-4 items-center gap-4">
                           <Label htmlFor="manual-value" className="text-right">{t.valueLabel}</Label>
                           <Input id="manual-value" type="number" value={inputValue} onChange={(e) => setInputValue(e.target.value)} className="col-span-3" placeholder="e.g. 1000" disabled={isMutating} />
+                      </div>
+                      <div className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor="manual-date" className="text-right">{t.dateLabel}</Label>
+                          <Popover>
+                              <PopoverTrigger asChild>
+                                  <Button
+                                  variant={"outline"}
+                                  className={cn(
+                                      "col-span-3 justify-start text-left font-normal",
+                                      !selectedDate && "text-muted-foreground"
+                                  )}
+                                  >
+                                  <CalendarIcon className="mr-2 h-4 w-4" />
+                                  {selectedDate ? format(selectedDate, "PPP") : <span>Pick a date</span>}
+                                  </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-auto p-0">
+                                  <Calendar
+                                  mode="single"
+                                  selected={selectedDate}
+                                  onSelect={setSelectedDate}
+                                  initialFocus
+                                  />
+                              </PopoverContent>
+                          </Popover>
                       </div>
                       </div>
                       <DialogFooter>
@@ -537,7 +570,7 @@ export default function Home() {
                     <Users className="h-4 w-4 text-muted-foreground"/>
                     {t.recentEntries}
                 </h3>
-                <ScrollArea className="h-64 w-full rounded-md border p-2">
+                <ScrollArea className="h-96 w-full rounded-md border p-2">
                     <div className="space-y-4">
                         {Object.entries(groupedEntries).map(([date, entries]) => (
                             <div key={date}>
@@ -588,5 +621,3 @@ export default function Home() {
     </>
   );
 }
-
-    
