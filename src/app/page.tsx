@@ -259,7 +259,7 @@ export default function Home() {
       });
 
       if (entry) {
-        const entriesRef = collection(db, "counters", COUNter_ID, "manual_entries");
+        const entriesRef = collection(db, "counters", COUNTER_ID, "manual_entries");
         const { date, ...restOfEntry } = entry;
         const timestamp = date ? Timestamp.fromDate(date) : serverTimestamp();
         await addDoc(entriesRef, { ...restOfEntry, timestamp });
